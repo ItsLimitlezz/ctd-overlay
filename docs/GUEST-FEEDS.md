@@ -199,8 +199,20 @@ the auth hook accepts from loopback only.
 > the ingest details (Moblin: the `srtla://` URL; BELABOX: address, port 5000, streamid). See
 > [SRTLA.md](./SRTLA.md).
 
-Delay: Relay adds next to nothing; the OBS Media Source settings decide most of it. Numbers and
-the best settings: [PULL-LINK.md](PULL-LINK.md).
+**Low-delay Media Source settings** (shown on the card under each address, ready to copy; measured
+in [PULL-LINK.md](PULL-LINK.md)):
+
+| Setting | RTMP pull link | SRT pull link |
+| --- | --- | --- |
+| Local File | Off | Off |
+| Input Format | leave empty | `mpegts` |
+| Network Buffering | 0 MB | 0 MB |
+| FFmpeg Options | `fflags=nobuffer probesize=32768 analyzeduration=0` | the same |
+| Use hardware decoding when available | On | On |
+| Restart playback when source becomes active | Off | Off |
+
+Why: players buffer when they start and keep that delay for as long as they play. Relay itself adds
+next to nothing. The card's **Check your delay** help has the five-minute clock test.
 
 A guest feed (or a profile's own Landscape or Vertical feed) can have a **Pull link**: a plain
 address you paste into an OBS **Media Source** or VLC. No MediaMTX or other server is needed on the

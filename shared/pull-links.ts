@@ -39,3 +39,46 @@ export interface PullLinkInfo extends PullLinkState {
   /** API 1.18: whether SRT works here (docs/SRT.md). */
   srt?: SrtStatus;
 }
+
+/**
+ * The OBS Media Source "FFmpeg Options" Relay recommends for a pull link (docs/PULL-LINK.md). Measured
+ * with the real MediaMTX + FFmpeg (npm run e2e:srt): a player joining a running feed starts at about
+ * 0 s behind over RTMP and about the SRT latency over SRT, with video and audio found. With no options
+ * it starts 1.35 s (RTMP) / 5.5 s (SRT) behind and keeps it. Smaller probes (probesize=32) give no
+ * picture at all, so don't go lower.
+ */
+export const MEDIA_SOURCE_FFMPEG_OPTIONS = 'fflags=nobuffer probesize=32768 analyzeduration=0';
+
+/** One OBS Media Source setting for a pull link, as OBS names it. `copy`: worth a copy button. */
+export interface MediaSourceSetting {
+  label: string;
+  value: string;
+  copy?: boolean;
+}
+
+/** The Media Source settings for an RTMP or an SRT pull link, in OBS's order. */
+export function mediaSourceSettings(kind: 'rtmp' | 'srt'): MediaSourceSetting[] {
+  return [
+    { label: 'Local File', value: 'Off (unticked)' },
+    { label: 'Input', value: kind === 'srt' ? 'the SRT pull link' : 'the pull link' },
+    { label: 'Input Format', value: kind === 'srt' ? 'mpegts' : 'leave empty', ...(kind === 'srt' ? { copy: true } : {}) },
+    { label: 'Network Buffering', value: '0 MB' },
+    { label: 'FFmpeg Options', value: MEDIA_SOURCE_FFMPEG_OPTIONS, copy: true },
+    { label: 'Use hardware decoding when available', value: 'On' },
+    { label: 'Restart playback when source becomes active', value: 'Off' },
+  ];
+}
+
+/** Why the settings matter, in one line. */
+export const MEDIA_SOURCE_WHY =
+  'Players buffer when they start and keep that delay for as long as they play; these settings make OBS start close to live.';
+
+/** The settings as plain lines, for "Copy with steps". */
+export function mediaSourceSettingsText(kind: 'rtmp' | 'srt'): string[] {
+  return [
+    'OBS Media Source settings (low delay):',
+    ...mediaSourceSettings(kind).map((s) => `  ${s.label}: ${s.value}`),
+    `Why: ${MEDIA_SOURCE_WHY}`,
+    'After the feed is up: right-click the source → Restart, so it joins close to live.',
+  ];
+}

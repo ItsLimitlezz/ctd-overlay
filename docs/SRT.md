@@ -138,8 +138,9 @@ What this says:
   - keep **Network Buffering** at 0 MB;
   - send 1 s keyframes (a reader starts at a keyframe);
   - restart the Media Source after the feed is up (it starts closer to live);
-  - if your OBS's Media Source has an **FFmpeg Options** field, try
-    `fflags=nobuffer analyzeduration=500000 probesize=500000`.
+  - set the Media Source's **FFmpeg Options** to exactly
+    `fflags=nobuffer probesize=32768 analyzeduration=0` and **Input Format** to `mpegts` (measured in
+    [PULL-LINK.md](PULL-LINK.md); smaller or larger probes gave no picture on SRT).
 
 Glass-to-glass (camera to screen) can't be measured from the cloud. Measure it on the LAN with a
 clock on screen.

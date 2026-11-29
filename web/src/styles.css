@@ -2806,3 +2806,9 @@ img {
   .issue-row { flex-wrap: wrap; }
   .issue-age { margin-left: 0; white-space: normal; }
 }
+.media-source-list { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.media-source-list > div { gap: 8px; align-items: baseline; }
+.media-source-list dt { min-width: 16em; color: var(--text-muted); }
+.media-source-list dd { margin: 0; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+.check-delay summary { cursor: pointer; }
+.check-delay p { margin: 4px 0 0; }
