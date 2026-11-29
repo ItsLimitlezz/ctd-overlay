@@ -43,6 +43,11 @@ The path a non-technical user takes: **browse → preview → use → copy into 
   ready to copy.
 - Installing from a file or URL shows the validation result (04 §4.11) and, for templates from
   outside the bundled set, a plain-language note that templates are code and run in OBS.
+- A bundled template the operator doesn't use can be **hidden** from the new-overlay picker
+  (Settings → Templates, or `PATCH /templates/{id}` `{ hidden }`; the list gives each template's
+  `bundled` and `hidden`). Hiding deletes nothing and changes no overlay: the template stays in
+  the gallery, tagged *Hidden*, with a way to show it again, and its own **Use template** still
+  works. Templates that were installed are uninstalled instead.
 
 ## 8.3 Overlay page
 

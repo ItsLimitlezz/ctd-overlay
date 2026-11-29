@@ -193,9 +193,16 @@ async function copyFirstUrl(button, o) {
   }
 }
 
-// "New overlay": a template and a name, then its page with the URL ready to copy.
-async function newOverlay(ctx, templates, preset = {}) {
+// "New overlay": a template and a name, then its page with the URL ready to copy. The templates
+// hidden in Settings → Templates (built-in ones the operator doesn't use) aren't offered.
+async function newOverlay(ctx, all, preset = {}) {
+  const templates = all.filter((t) => !t.hidden);
   if (!templates.length) {
+    if (all.length) {
+      toast('Every template is hidden from this list: Settings → Templates shows them here again.');
+      ctx.navigate('/settings/templates');
+      return;
+    }
     toast('Install a template first: Templates has the gallery.');
     ctx.navigate('/templates');
     return;
@@ -214,7 +221,7 @@ async function newOverlay(ctx, templates, preset = {}) {
   const t = templates.find((x) => x.id === answer.template) || templates[0];
   if (!SLUG.test(slug)) {
     toast(SLUG_HELP, { kind: 'error' });
-    return newOverlay(ctx, templates, { template: t.id, slug });
+    return newOverlay(ctx, all, { template: t.id, slug });
   }
   try {
     const created = await api.post('/api/v1/overlays', { slug, template: { id: t.id, version: t.latest } });
@@ -222,7 +229,7 @@ async function newOverlay(ctx, templates, preset = {}) {
     ctx.navigate(`/overlays/${encodeURIComponent(created.slug)}`);
   } catch (err) {
     toast(err);
-    return newOverlay(ctx, templates, { template: t.id, slug });
+    return newOverlay(ctx, all, { template: t.id, slug });
   }
   return undefined;
 }

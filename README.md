@@ -249,6 +249,10 @@ upgrade that drops anything the overlay uses needs `--yes`. `overlay revert <slu
 the version and settings it had before. Each change is recorded in the audit log: `skp audit`
 shows it, with the platform running.
 
+`template hide <id>` leaves a template that ships with the platform out of the admin pages'
+**New overlay** list (Settings → Templates), and `template unhide <id>` puts it back; both drive
+the running platform. Nothing is deleted, and overlays already on it keep working.
+
 ### Updating templates remotely
 
 Follow a template's repository, and its new releases install by themselves:
