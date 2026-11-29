@@ -40,3 +40,4 @@ feeds* (`/guest/<slot>`, `/guest-feeds`).
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the server is put together |
 | [CONTRACTS.md](CONTRACTS.md) | The files other code depends on, and storage conventions |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Building, testing (including the real-tool end-to-end scripts) and releasing |
+| [PLAN-native.md](PLAN-native.md) | Plan for running Relay natively on macOS and Windows without Docker (roadmap F4) |
