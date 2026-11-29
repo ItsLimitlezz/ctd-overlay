@@ -2,7 +2,30 @@
 
 Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships to a TrueNAS install has a runbook in `docs/RELEASE-*.md` (backup, update, verify, rollback).
 
-## 0.2.110 (unreleased)
+## 0.2.120 (2026-11-29)
+
+**Low-delay Pull link settings for OBS.** Includes everything in 0.2.110 (SRTLA, not tagged on its own). API revision **1.19** (unchanged). No database change. Runbook: [docs/RELEASE-v0.2.120.md](docs/RELEASE-v0.2.120.md).
+
+### Added
+- **The Pull link card shows the exact OBS Media Source settings** under each address, RTMP and SRT, ready to copy:
+  - FFmpeg Options `fflags=nobuffer probesize=32768 analyzeduration=0`;
+  - Input Format (empty, or `mpegts` for SRT);
+  - Network Buffering 0 MB;
+  - hardware decoding on, and restart-on-active off;
+  - a one-line why (players buffer when they start and keep that delay).
+
+  **Copy with steps** includes them. A **Check your delay** help has the five-minute clock test.
+- `npm run e2e:srt` also measures Media Source option strings through Relay, and checks that both tracks are found.
+
+### Fixed
+- **docs/PULL-LINK.md recommended `probesize=32`, which gives no picture at all** (measured with the real MediaMTX/FFmpeg). It now recommends `fflags=nobuffer probesize=32768 analyzeduration=0`:
+  - a joining player starts ≈0 s behind over RTMP, and the SRT latency over SRT;
+  - video and audio are both found;
+  - without options it starts 1.35 s / 5.5 s behind.
+
+  docs/SRT.md's suggestion (`probesize=500000`) gave no picture over SRT and is replaced too.
+
+## 0.2.110 (2026-11-26, not tagged: shipped in 0.2.120)
 
 **SRTLA: bonded SRT ingest from BELABOX and Moblin.** API revision **1.19** (additive). Database: no change (schema **v4**; 0.2.80, 0.2.90 and 0.2.100 still open it). Passthrough stays the default; nothing transcodes. Runbook: [docs/RELEASE-v0.2.110.md](docs/RELEASE-v0.2.110.md).
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { PullLinkState } from '@shared/pull-links';
+import { MEDIA_SOURCE_WHY, mediaSourceSettings, mediaSourceSettingsText, type PullLinkState } from '@shared/pull-links';
 import { api, type PullLinkTarget } from '../api';
 import { errorMessage } from '../state/errors';
 import { useApi } from '../state/hooks';
@@ -27,7 +27,8 @@ export function pullStepsText(label: string, url: string): string {
     `Pull link for ${label} (keep it private: anyone with it can watch):`,
     url,
     'OBS: Sources → + (Add) → Media Source → untick "Local File" → paste the link into "Input".',
-    'VLC: Media → Open Network Stream → paste the link.',
+    ...mediaSourceSettingsText('rtmp'),
+    'VLC: Media → Open Network Stream → paste the link (VLC keeps about 1 s of network caching).',
   ].join('\n');
 }
 
@@ -37,8 +38,61 @@ export function srtPullStepsText(label: string, url: string): string {
     `SRT pull link for ${label} (lower delay; keep it private: anyone with it can watch):`,
     url,
     'OBS: Sources → + (Add) → Media Source → untick "Local File" → paste the link into "Input" → set "Input Format" to mpegts.',
+    ...mediaSourceSettingsText('srt'),
     'latency= is in microseconds: 500000 (500 ms) suits the internet and can go lower on a good link (e.g. 300000); on the same LAN as Relay 150000 is enough.',
   ].join('\n');
+}
+
+/**
+ * The OBS Media Source settings for a pull link, ready to copy, with the one-line why
+ * (docs/PULL-LINK.md: measured with the real MediaMTX + FFmpeg).
+ */
+export function MediaSourceSettings({ kind, onCopy }: { kind: 'rtmp' | 'srt'; onCopy?: (text: string, what: string) => void }) {
+  return (
+    <div className="stack-sm media-source-settings" role="group" aria-label={kind === 'srt' ? 'Media Source settings for the SRT pull link' : 'Media Source settings for the pull link'}>
+      <span className="small">
+        <strong>Media Source settings (low delay)</strong> · <span className="muted">{MEDIA_SOURCE_WHY}</span>
+      </span>
+      <dl className="small media-source-list">
+        {mediaSourceSettings(kind).map((s) => (
+          <div key={s.label} className="row">
+            <dt>{s.label}</dt>
+            <dd>
+              {s.copy ? <code>{s.value}</code> : s.value}
+              {s.copy && onCopy && (
+                <Button size="sm" variant="ghost" onClick={() => onCopy(s.value, s.label)} aria-label={`Copy ${s.label}`}>
+                  Copy
+                </Button>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <span className="small muted">After the feed is up, right-click the source → Restart, so it joins close to live.</span>
+    </div>
+  );
+}
+
+/** "Check your delay": the five-minute clock test from docs/PULL-LINK.md, in short. */
+export function CheckYourDelay() {
+  return (
+    <details className="small check-delay">
+      <summary>Check your delay (5 minutes)</summary>
+      <ol className="pull-link-steps">
+        <li>On the sending OBS, add a clock with tenths of a second to the canvas (e.g. a Browser Source with an online stopwatch).</li>
+        <li>
+          On the receiving machine, open the same pull link twice: in the Media Source with the settings above, and in{' '}
+          <code>ffplay -fflags nobuffer -flags low_delay -framedrop "&lt;pull link&gt;"</code> (or VLC).
+        </li>
+        <li>Take one phone photo showing the sending OBS's preview and the receiving screen, and compare the clocks.</li>
+      </ol>
+      <p>
+        ffplay close (under 1 s) but the Media Source seconds behind: the Media Source is buffering; restart it after the feed is up, or use a VLC Video
+        Source. Both seconds behind: the delay is before Relay (the sending OBS's encoder or upload): try 1 s keyframes, no B-frames, a wired connection.
+        Relay itself adds about 0 ms (measured).
+      </p>
+    </details>
+  );
 }
 
 /**
@@ -79,6 +133,9 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
       if (await copyText(text)) toast.success(`${what} copied. Keep it private: anyone with the link can watch.`);
       else toast.error("Couldn't copy here. Use HTTPS, or a browser that allows copying.");
     });
+  /** A Media Source setting (no secret in it). */
+  const copySetting = (text: string, what: string) =>
+    void copyText(text).then((ok) => (ok ? toast.success(`${what} copied.`) : toast.error("Couldn't copy here. Use HTTPS, or a browser that allows copying.")));
 
   const masked = info?.url ? `${info.serverUrl}?key=••••••••` : null;
 
@@ -138,8 +195,9 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
           <ol className="small pull-link-steps">
             <li>In OBS: Sources → + (Add) → Media Source.</li>
             <li>Untick “Local File”.</li>
-            <li>Paste the link into “Input”. (VLC: Media → Open Network Stream.)</li>
+            <li>Paste the link into “Input”, and set the rest as below. (VLC: Media → Open Network Stream.)</li>
           </ol>
+          <MediaSourceSettings kind="rtmp" onCopy={copySetting} />
           <div className="stack-sm pull-link-srt" role="group" aria-label={`SRT pull link for ${label}`}>
             <strong className="small">Lower delay: SRT pull link</strong>
             {info.srtUrl ? (
@@ -158,14 +216,16 @@ export function PullLinkPanel({ profileId, target, label, isAdmin }: { profileId
                 <ol className="small pull-link-steps">
                   <li>In OBS: Sources → + (Add) → Media Source, untick “Local File”.</li>
                   <li>Paste the SRT link into “Input”.</li>
-                  <li>Set “Input Format” to <code>mpegts</code>.</li>
+                  <li>Set “Input Format” to <code>mpegts</code>, and the rest as below.</li>
                 </ol>
+                <MediaSourceSettings kind="srt" onCopy={copySetting} />
                 <SrtLatencyNote srt={info.srt} />
               </>
             ) : (
               <SrtUnavailable srt={info.srt} />
             )}
           </div>
+          <CheckYourDelay />
           <span className="small text-warn">Anyone with this link can watch. Keep it private; rotate the key or switch it off to cut everyone off.</span>
         </>
       )}

@@ -186,6 +186,13 @@ function counterReader(bin: string, url: string, seconds: number, inputArgs: str
   });
 }
 
+/** Media Source "FFmpeg Options" strings measured (docs/PULL-LINK.md), with their FFmpeg CLI form. */
+const PULL_READER_OPTIONS: ReadonlyArray<readonly [string, string[]]> = [
+  ['fflags=nobuffer probesize=32 analyzeduration=0', ['-fflags', 'nobuffer', '-probesize', '32', '-analyzeduration', '0']],
+  ['fflags=nobuffer probesize=32768 analyzeduration=0', ['-fflags', 'nobuffer', '-probesize', '32768', '-analyzeduration', '0']],
+  ['fflags=nobuffer probesize=500000 analyzeduration=500000', ['-fflags', 'nobuffer', '-probesize', '500000', '-analyzeduration', '500000']],
+];
+
 /** Delay per frame (arrival − send), steady state (the reader's first second is its catch-up). */
 function delays(sent: Map<number, number>, arrived: Map<number, number>): number[] {
   const out: { n: number; d: number }[] = [];
@@ -361,20 +368,41 @@ async function run(): Promise<void> {
     publisher.kill('SIGKILL');
     await until(() => !media.feed(DEFAULT_PROFILE_ID, 'landscape').online, 15_000, 'offline');
     const info = () => pull.info(target, host, rtmpPort, media.srtStatus!());
-    const runCase = async (name: string, pubUrl: string, format: 'flv' | 'mpegts', readUrl: () => string, lowDelay = true) => {
+    /** Which streams a reader with these input options finds (a too-small probe can miss the audio). */
+    const probeStreams = async (url: string, inputArgs: string[]): Promise<string> => {
+      let err = '';
+      const child = spawn(ff, ['-hide_banner', '-nostdin', ...inputArgs, '-i', url, '-t', '3', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+      children.add(child);
+      child.stderr!.on('data', (d: Buffer) => (err += d.toString('utf8')));
+      await exitCode(child, 30_000);
+      children.delete(child);
+      const input = err.split(/\nOutput #0/)[0] ?? err;
+      const v = /Stream #0:\d+[^:]*: Video: (\w+)/.exec(input)?.[1];
+      const a = /Stream #0:\d+[^:]*: Audio: (\w+)/.exec(input)?.[1];
+      return `streams found: video ${v ?? 'MISSING'}, audio ${a ?? 'MISSING'}`;
+    };
+    const runCase = async (name: string, pubUrl: string, format: 'flv' | 'mpegts', readUrl: () => string, lowDelay = true, inputArgs: string[] = [], probe = false) => {
       await step(`measure ${name}`, async () => {
         const sent = new Map<number, number>();
         const online = waitFor<FeedState>(bus, 'feed', isOnline, 30_000, 'online');
         const pub = counterPublisher(ff, pubUrl, format, sent);
         await online;
         await sleep(1500); // join mid-stream, like a Media Source opened on a running feed
-        const arrived = await counterReader(ff, readUrl(), measureSec, [], lowDelay);
+        const arrived = await counterReader(ff, readUrl(), measureSec, inputArgs, lowDelay);
+        const found = probe ? `; ${await probeStreams(readUrl(), inputArgs)}` : '';
         pub.kill('SIGKILL');
         await until(() => !media.feed(DEFAULT_PROFILE_ID, 'landscape').online, 15_000, 'offline');
         const d = delays(sent, arrived);
-        if (d.length < 30) throw new Error(`only ${d.length} frames matched`);
+        if (d.length < 30) {
+          // A candidate option string that breaks playback is a result, not a failure of the run.
+          if (inputArgs.length > 0) {
+            results.push(`${name}: NO PICTURE (${d.length} frames decoded)${found}`);
+            return;
+          }
+          throw new Error(`only ${d.length} frames matched`);
+        }
         const lag = firstFrameLag(sent, arrived);
-        results.push(`${name}: ${stats(d)}; first frame ${lag === null ? '?' : `${lag.toFixed(0)} ms`} old`);
+        results.push(`${name}: ${stats(d)}; first frame ${lag === null ? '?' : `${lag.toFixed(0)} ms`} old${found}`);
       });
     };
     await runCase('RTMP → Relay → RTMP pull', `${rtmp}/live/landscape?key=${keys.landscape}`, 'flv', () => info().url!);
@@ -385,6 +413,12 @@ async function run(): Promise<void> {
     // The same pulls read with FFmpeg's defaults: what an OBS Media Source does with no FFmpeg options.
     await runCase('RTMP → Relay → RTMP pull, reader with FFmpeg defaults', `${rtmp}/live/landscape?key=${keys.landscape}`, 'flv', () => info().url!, false);
     await runCase(`SRT → Relay → SRT pull (latency=${latencyMs} ms), reader with FFmpeg defaults`, obsSrtUrl, 'mpegts', srtPull, false);
+    // The Media Source "FFmpeg Options" Relay recommends (docs/PULL-LINK.md), as an OBS Media Source
+    // passes them to FFmpeg's demuxer, and a gentler probe. Each also checks both tracks are found.
+    for (const [opts, args] of PULL_READER_OPTIONS) {
+      await runCase(`RTMP → Relay → RTMP pull, Media Source options "${opts}"`, `${rtmp}/live/landscape?key=${keys.landscape}`, 'flv', () => info().url!, false, args, true);
+      await runCase(`SRT → Relay → SRT pull (latency=${latencyMs} ms), Media Source options "${opts}"`, obsSrtUrl, 'mpegts', srtPull, false, args, true);
+    }
     // Baselines: the same publisher straight into the reader (no Relay): what FFmpeg + the protocol add.
     const baseline = async (name: string, listenUrl: string, callUrl: string, format: 'flv' | 'mpegts', inputArgs: string[]) => {
       await step(`measure baseline ${name}`, async () => {

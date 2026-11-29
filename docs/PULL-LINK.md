@@ -28,6 +28,23 @@ Two numbers per path:
 
 "Low delay" means `-fflags nobuffer -flags low_delay`.
 
+### The Media Source's FFmpeg Options, measured (2026-11-29)
+
+An OBS Media Source hands its **FFmpeg Options** to FFmpeg's demuxer. The same strings, read through
+Relay with the real MediaMTX and FFmpeg (`npm run e2e:srt`, a reader joining a running feed; "found"
+= the reader saw both the H.264 video and the AAC audio):
+
+| FFmpeg Options | RTMP pull: first frame | SRT pull (500 ms): first frame |
+| --- | --- | --- |
+| *(none: OBS's default)* | 1.35 s behind | 5.5 s behind |
+| `fflags=nobuffer probesize=32 analyzeduration=0` | **no picture at all** | **no picture at all** |
+| **`fflags=nobuffer probesize=32768 analyzeduration=0`** (recommended) | **≈0 s**, both tracks found | **1.1 s** (the SRT latency itself), both tracks found |
+| `fflags=nobuffer probesize=500000 analyzeduration=500000` | ≈0 s | no picture |
+
+So: use exactly the recommended string. **Don't go lower than `probesize=32768`:** at `32` the
+player finds the tracks but never shows a frame. (This page recommended `probesize=32` before
+2026-11-29; that was wrong.)
+
 What this says:
 
 1. **Relay adds nothing you can see.** RTMP through Relay (136 ms) is as fast as RTMP straight from
@@ -41,6 +58,8 @@ What this says:
    by default for the internet). SRT pays off on a lossy link (Wi-Fi, a bad uplink). There RTMP
    stalls and keeps the delay it built up, while SRT's delay stays at what you set.
 
+**Juan's own test** used `probesize=32768 analyzeduration=0` and still saw about 4 s. With those
+options the player starts at ≈0 s here, so the rest of his 4 s is not the demuxer's probe either.
 The rest of the 4 s happens in the sending OBS (encoder and output) or in the receiving OBS's Media
 Source. It can't be measured from the cloud; the test below splits the two in five minutes.
 
@@ -52,8 +71,11 @@ Source. It can't be measured from the cloud; the test below splits the two in fi
 2. Untick **Local File**. Paste the Pull link into **Input**. Leave **Input Format** empty.
 3. **Network Buffering: 0 MB.**
 4. Untick **Restart playback when source becomes active**.
-5. **FFmpeg Options:** `fflags=nobuffer flags=low_delay probesize=32 analyzeduration=0`
-6. After the sender is live, **right-click the source → Restart**, or toggle its eye off and on.
+5. **FFmpeg Options:** `fflags=nobuffer probesize=32768 analyzeduration=0` (exactly this; see the
+   measurement above).
+6. Tick **Use hardware decoding when available** (it saves CPU on the receiving machine; it isn't
+   what holds the delay, but if the delay stays, try it off once).
+7. After the sender is live, **right-click the source → Restart**, or toggle its eye off and on.
    The player then joins close to live instead of where it was when OBS opened it.
 
 ### Media Source (SRT pull link)

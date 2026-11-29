@@ -19,7 +19,7 @@ import { Tabs } from './Tabs';
 import { TextInput } from './TextInput';
 import { Toggle } from './Toggle';
 import { safeHexColor, safeHttpUrl } from './utils';
-import { readersText, srtPullStepsText } from './PullLink';
+import { CheckYourDelay, MediaSourceSettings, pullStepsText, readersText, srtPullStepsText } from './PullLink';
 import { SrtLatencyNote, SrtUnavailable } from './SrtInfo';
 import { SrtlaFields, SrtlaSteps, SrtlaUnavailable } from './SrtlaInfo';
 
@@ -311,6 +311,36 @@ describe('components (static render)', () => {
     expect(safeHexColor('#FF00aa')).toBe('#FF00aa');
     expect(safeHexColor('red')).toBeNull();
     expect(safeHexColor('#fff;background:url(x)')).toBeNull();
+  });
+});
+
+describe('Pull link: low-delay Media Source settings (docs/PULL-LINK.md)', () => {
+  it('shows the measured FFmpeg options, input format, buffering and decoding for RTMP and SRT, with the why', () => {
+    const rtmp = renderToStaticMarkup(<MediaSourceSettings kind="rtmp" />);
+    expect(rtmp).toContain('fflags=nobuffer probesize=32768 analyzeduration=0');
+    expect(rtmp).toContain('Network Buffering');
+    expect(rtmp).toContain('0 MB');
+    expect(rtmp).toContain('leave empty');
+    expect(rtmp).toContain('Use hardware decoding when available');
+    expect(rtmp).toContain('keep that delay');
+    const srt = renderToStaticMarkup(<MediaSourceSettings kind="srt" />);
+    expect(srt).toContain('mpegts');
+    expect(srt).toContain('fflags=nobuffer probesize=32768 analyzeduration=0');
+  });
+
+  it('the copied steps carry the settings, and never a probe too small to play (probesize=32 gives no picture)', () => {
+    const text = pullStepsText('Guest A', 'rtmp://relay.example.com:1935/guest/q7m2x9k4tb?key=k');
+    expect(text).toContain('FFmpeg Options: fflags=nobuffer probesize=32768 analyzeduration=0');
+    expect(text).toContain('Network Buffering: 0 MB');
+    expect(text).not.toMatch(/probesize=32(?!768)/);
+    expect(srtPullStepsText('Guest A', 'srt://relay.example.com:8890?streamid=read:guest/q7m2x9k4tb:key=k&latency=500000')).toContain('Input Format: mpegts');
+  });
+
+  it('has the five-minute "Check your delay" help', () => {
+    const html = renderToStaticMarkup(<CheckYourDelay />);
+    expect(html).toContain('Check your delay');
+    expect(html).toContain('ffplay');
+    expect(html).toContain('phone photo');
   });
 });
 
