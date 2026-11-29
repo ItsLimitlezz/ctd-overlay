@@ -180,7 +180,7 @@ describe('GuestFeeds: state from MediaMTX', () => {
     const a = await s.guests.create('default', 'A');
     s.apply(s.path(a.slot, { tracks2: [{ codec: 'H265', codecProps: { width: 1920, height: 1080 } }, { codec: 'MPEG-4 Audio' }] }));
     expect(s.guests.feed('default', a.slot)?.problem).toMatchObject({ reason: 'feed-video-codec', codec: 'hevc', label: 'HEVC', blocking: true });
-    expect(s.guests.feed('default', a.slot)?.problem?.message).toContain('Guest feed "A" is HEVC');
+    expect(s.guests.feed('default', a.slot)?.problem?.message).toContain('Extra feed "A" is HEVC');
     s.apply(s.path(a.slot, { tracks2: [{ codec: 'H264' }, { codec: 'Opus' }] }));
     expect(s.guests.feed('default', a.slot)?.problem).toMatchObject({ reason: 'feed-audio-codec', blocking: false });
   });

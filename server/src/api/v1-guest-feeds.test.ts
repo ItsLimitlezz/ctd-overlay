@@ -53,7 +53,7 @@ beforeEach(async () => {
         source: (_p, slot) => ({ baseUrl: `http://127.0.0.1:9996/guest/${slot}/`, authorization: 'Basic c2VjcmV0' }),
         problem: (state, slot) => guestFeedProblem(state, guests.nameOf(slot) ?? slot),
         label: (slot) => `guest feed "${guests.nameOf(slot) ?? slot}"`,
-        offlineReason: "the guest isn't sending",
+        offlineReason: 'nothing is being sent to this extra feed',
         maxViewers: 2,
         now: () => clock,
         fetch: (async (input: string | URL | Request) => {
@@ -140,13 +140,13 @@ describe('GET /profiles/{id}/guest-feeds/{slot}/live.m3u8 (+ live/{file})', () =
   it('offline, revoked, unknown and HEVC guests', async () => {
     const a = await t.guests.create(DEFAULT_PROFILE_ID, 'Remote cam 1');
     expectProblem(await get(`${P}/guest-feeds/${a.slot}/live.m3u8`, watcher), 404, 'feed_offline');
-    expect((await get(`${P}/guest-feeds/${a.slot}/live.m3u8`, watcher)).json().detail).toContain("the guest isn't sending");
+    expect((await get(`${P}/guest-feeds/${a.slot}/live.m3u8`, watcher)).json().detail).toContain('nothing is being sent to this extra feed');
     expectProblem(await get(`${P}/guest-feeds/zzzzzzzzzz/live.m3u8`, watcher), 404, 'unknown_guest_feed');
     expectProblem(await get(`${P}/guest-feeds/BAD/live.m3u8`, watcher), 404, 'unknown_guest_feed');
     online(t.guests, mtx(a.slot, 'H265'));
     const hevc = await get(`${P}/guest-feeds/${a.slot}/live.m3u8`, watcher);
     expectProblem(hevc, 409, 'feed_codec');
-    expect(hevc.json().detail).toContain('Guest feed "Remote cam 1" is HEVC');
+    expect(hevc.json().detail).toContain('Extra feed "Remote cam 1" is HEVC');
     expect(upstream).toEqual([]); // nothing reached MediaMTX
   });
 

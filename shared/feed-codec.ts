@@ -227,7 +227,7 @@ const FIX_GUEST_AUDIO = 'Ask the guest to set their audio encoder to AAC.';
  */
 export function guestFeedProblem(feed: Pick<FeedState, 'online' | 'video' | 'audio'> | null | undefined, name: string): FeedProblem | null {
   if (!feed?.online || !feed.video) return null;
-  const who = `Guest feed "${name}"`;
+  const who = `Extra feed "${name}"`;
   const video = feed.video.codec.toLowerCase();
   if (video !== SENDABLE_VIDEO_CODEC) {
     const label = codecLabel(video);

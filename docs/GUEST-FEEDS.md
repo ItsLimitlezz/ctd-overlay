@@ -1,4 +1,8 @@
-# Guest feeds
+# Extra feeds (guest feeds)
+
+> **Naming:** the web UI calls these **Extra feeds**: a remote guest, a second camera, another
+> computer. The RTMP address (`/guest/<slot>`), the API (`/guest-feeds`, `guest.feed.*` events,
+> `GUEST_FEED_*` settings) and the database keep the name *guest*.
 
 **Roadmap: Relay F1 / CTD OBS F1.** A remote camera operator or a guest sends video to Relay over the
 internet; CTD OBS on the production machine pulls it in as a source (**CTD Relay Feed**). Relay is
@@ -18,12 +22,12 @@ This page is for whoever runs the server.
 
 ## Slots
 
-Each Relay profile has up to **4** guest feed slots (`GUEST_FEEDS_MAX`). A slot has a name, an id
-(10 characters, fixed, never reused) and its own ingest key. In the web UI the **Extra feeds** card (the web UI calls guest feeds *extra feeds*, since they also fit your own extra inputs) on
+Each Relay profile has up to **4** extra feed slots (`GUEST_FEEDS_MAX`). A slot has a name, an id
+(10 characters, fixed, never reused) and its own ingest key. In the web UI the **Extra feeds** card on
 the dashboard (the selected profile's page, under its feed cards) lists them with their state, a
 thumbnail and **Watch**; admins also see:
 
-- **Add guest feed** (a name; empty = "Guest n").
+- **Add extra feed** (a name; empty = "Feed n").
 - **Copy ingest details**: server, stream key and full URL on the clipboard, to send to the guest
   privately. The key works like a password.
 - **Rename**, **Rotate key** (a new key; the guest is disconnected at once and the old key stops
@@ -89,12 +93,12 @@ own per-reader credentials, so it is out of scope for v1. The contract leaves ro
 
 ## Limits (a weak, CPU-only server)
 
-Guest feeds must never starve the main feeds. What keeps them cheap:
+Extra feeds must never starve the main feeds. What keeps them cheap:
 
-- **No transcoding**, and no ffprobe of guest feeds (the main feeds' frame-rate/keyframe probe isn't
+- **No transcoding**, and no ffprobe of extra feeds (the main feeds' frame-rate/keyframe probe isn't
   run for them).
 - **On-demand muxing:** LL-HLS for a guest runs only while a player is open (no muxer otherwise).
-- **Viewer cap per guest feed:** `GUEST_FEED_MAX_VIEWERS`, default **2** (CTD OBS plus one person in
+- **Viewer cap per extra feed:** `GUEST_FEED_MAX_VIEWERS`, default **2** (CTD OBS plus one person in
   the web UI). Each player pulls the guest's full bitrate from Relay, over your upload when watched
   from outside.
 - **Slot cap:** `GUEST_FEEDS_MAX` per profile, default **4**.
@@ -105,8 +109,8 @@ Guest feeds must never starve the main feeds. What keeps them cheap:
 
 | Variable | Default | |
 |---|---|---|
-| `GUEST_FEEDS_MAX` | `4` | Slots per profile (0–16). `0` turns guest feeds off: no slots, no guest can publish. |
-| `GUEST_FEED_MAX_VIEWERS` | `2` | Players per guest feed (0–20). `0` = guest feeds can't be watched (`503 live_off`). |
+| `GUEST_FEEDS_MAX` | `4` | Slots per profile (0–16). `0` turns extra feeds off: no slots, nobody can publish to one. |
+| `GUEST_FEED_MAX_VIEWERS` | `2` | Players per extra feed (0–20). `0` = extra feeds can't be watched (`503 live_off`). |
 | `GUEST_FEED_WARN_KBPS` | `8000` | Bitrate warning threshold (kbps). |
 | `GUEST_FEED_MAX_KBPS` | `20000` | Hard limit (kbps), `0` = none. |
 
@@ -130,16 +134,16 @@ anything at or above 1.00× is real time.)
 - 32 Mbit/s of guest ingest costs MediaMTX about **3 % of a core**; the main feeds' readers stay at real
   time and the landscape feed's bitrate doesn't move.
 - The real cost is **players**: about **1 % of a core per player** at 8 Mbit/s in Relay's proxy, and
-  each player's bitrate on the network. That is why the default cap is 2 per guest feed.
+  each player's bitrate on the network. That is why the default cap is 2 per extra feed.
 - On the production server (an older desktop CPU, Twitch Dual Format at 0.80× through Relay already) these
   percentages will be higher. Network is the tighter limit there: guest ingest uses your download,
   players outside the LAN use your upload, the same upload your destinations push over. With
   destinations live, keep guests at 6 Mbit/s or less and watch them only from CTD OBS on the LAN.
 
-## Routing: sending a guest feed on
+## Routing: sending an extra feed on
 
 "Stream from my MacBook and relay it somewhere else, or to a profile." On the **Extra feeds** card,
-each guest feed has **Send this feed to…** (admins) with two options:
+each extra feed has **Send this feed to…** (admins) with two options:
 
 - **A custom server (RTMP/RTMPS)**: a server URL and an optional stream key, up to **3** per guest
   feed. For a second restreamer, a recording box on the LAN, a platform Relay has no driver for.
@@ -214,7 +218,7 @@ in [PULL-LINK.md](PULL-LINK.md)):
 Why: players buffer when they start and keep that delay for as long as they play. Relay itself adds
 next to nothing. The card's **Check your delay** help has the five-minute clock test.
 
-A guest feed (or a profile's own Landscape or Vertical feed) can have a **Pull link**: a plain
+An extra feed (or a profile's own Landscape or Vertical feed) can have a **Pull link**: a plain
 address you paste into an OBS **Media Source** or VLC. No MediaMTX or other server is needed on the
 PC: OBS plays straight from Relay's bundled MediaMTX, on the RTMP port ingest already uses (so it
 works wherever ingest works, and needs no new port).
@@ -235,7 +239,7 @@ works wherever ingest works, and needs no new port).
   second. The card shows how many are watching. Relay's own readers (thumbnails, Watch, routes) are
   not counted.
 - **Passthrough only:** MediaMTX hands out the packets as they arrive (no transcoding, no CPU cost
-  beyond the network). Like ingest, a guest feed is still never restreamed to a platform.
+  beyond the network). Like ingest, an extra feed is still never restreamed to a platform.
 - SRT isn't enabled in Relay's MediaMTX, so the link is RTMP only.
 - **Keys:** stored encrypted (secret scope `pull`), shown only to admins (web UI or a `system:admin`
   token), never logged, and never in the audit log. API: docs/API.md §18.9.
@@ -245,7 +249,7 @@ works wherever ingest works, and needs no new port).
 On the suite's alert contract (API.md §17): **`guest.feed.offline`** (warning) when a guest stops for
 5 s while the profile's session is running (not when you rotate, revoke or remove it), cleared when
 the guest is back, the session ends or the slot goes; **`guest.feed.codec`** (warning) while a guest
-sends video that isn't H.264. A guest feed on program in CTD OBS is reported by the CTD OBS plugin
+sends video that isn't H.264. An extra feed on program in CTD OBS is reported by the CTD OBS plugin
 (its own `obs.issue`, with `onProgram`).
 
 ## Database

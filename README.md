@@ -9,6 +9,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/INSTALL-TRUENAS.md">Install on TrueNAS</a> ·
+  <a href="docs/README.md">Docs</a> ·
   <a href="docs/API.md">API</a> ·
   <a href="LICENSE">AGPL-3.0</a>
 </p>

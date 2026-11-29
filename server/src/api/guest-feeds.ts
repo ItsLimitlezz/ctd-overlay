@@ -53,7 +53,7 @@ export function guestLiveOf(services: AppServices, guests: GuestFeeds): LivePrev
       source: (_profileId, slot) => services.media.guestHlsSource?.(slot) ?? null,
       problem: (state, slot) => guestFeedProblem(state, guests.nameOf(slot) ?? slot),
       label: (slot) => `guest feed "${guests.nameOf(slot) ?? slot}"`,
-      offlineReason: "the guest isn't sending",
+      offlineReason: 'nothing is being sent to this extra feed',
       offMessage: 'Watching guest feeds is turned off on this server (GUEST_FEED_MAX_VIEWERS=0).',
       maxViewers: guests.limits.maxViewers,
       warn: (fields, msg) => log.warn(fields, msg),
@@ -146,7 +146,7 @@ export function registerGuestFeedApiRoutes(app: FastifyInstance, ctx: V1Context)
       reply.header('retry-after', '5');
       return sendProblem(reply, 503, 'unavailable', "Couldn't take a preview of the guest feed right now; retry in a few seconds.");
     }
-    if (!preview) return sendProblem(reply, 404, 'feed_offline', "The guest feed is offline (the guest isn't sending).");
+    if (!preview) return sendProblem(reply, 404, 'feed_offline', 'The extra feed is offline (nothing is being sent to it).');
     return reply.type('image/jpeg').header('x-preview-at', new Date(preview.at).toISOString()).send(preview.jpeg);
   });
 
