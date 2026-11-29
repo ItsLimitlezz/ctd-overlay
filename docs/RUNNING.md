@@ -40,7 +40,7 @@ something OBS can play.
 ## B. On the NAS (TrueNAS SCALE, or any Docker host)
 
 The image is built by GitHub Actions from this public repository: `ghcr.io/itslimitlezz/ctd-overlay`.
-Each release is a tag of its own, `:0.15.10` (no `v`), built from the release's Git tag; `:latest`
+Each release is a tag of its own, `:0.25.0` (no `v`), built from the release's Git tag; `:latest`
 is a build of `main` made by hand. The image is public: TrueNAS pulls it with no credentials.
 Updating to a new release (snapshot first, image line only, how to roll back):
 [`RELEASE.md`](RELEASE.md).
