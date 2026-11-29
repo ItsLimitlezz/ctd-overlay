@@ -4,6 +4,29 @@ CTD Overlay's versions, newest first (numbering: the hub's CONVENTIONS). How a r
 deployed: [`docs/RELEASE.md`](docs/RELEASE.md). Versions before 0.15.10 are described in their pull
 requests (0.10.0: #21 and #22; 0.15.0: #23).
 
+## 0.25.0 (2026-11-29): built-in templates can be hidden
+
+A feature added (+0.10.0): the largest change in this release. No data moves to a new format, so
+rolling back to 0.15.10 needs only the image line (docs/RELEASE.md §4).
+
+- **Hide built-in templates from the new-overlay list** (#25). Settings → Templates lists the
+  templates that come with CTD Overlay, each with **Show in the new-overlay list** (on by
+  default). A hidden one isn't offered under Overlays → New overlay. Nothing is deleted: it stays
+  installed and in Templates (tagged **Hidden**, with **Show in the new-overlay list** to put it
+  back), the overlays on it keep running and upgrading, and its own page still makes one. Also
+  `PATCH /api/v1/templates/<id>` `{ "hidden": true|false }` (the list gives `bundled` and
+  `hidden`), and `skp template hide|unhide <id>`. Templates you installed are uninstalled instead.
+- **A template source finds its release past the newest 30** (#26). A source with a tag prefix
+  read only a repository's newest 30 releases, so in a repository with two templates (takeover-v…
+  and gta-v…), about 30 releases of one hid the other's newest and its source said "no release".
+  It now reads 100 a page until a page has one with its prefix, at most 10 pages, with an ETag per
+  page: an unchanged check is one 304 per page.
+- **Templates → Automatic updates says what each source updates** (#27), as the CTD OBS plugin's
+  Overlays dock does: `owner/name · takeover-v → Takeover - DPRTMNT (installed v1.3.0, latest
+  v1.4.0)`.
+- **Release steps** (docs/RELEASE.md): check nothing is live first, stop the app before the
+  snapshot, and check Relay shows CTD Overlay online with the same counts afterwards.
+
 ## 0.15.10 (2026-11-24): fixes
 
 - **Phone video is tagged BT.709 again on ffmpeg 8.** Since ffmpeg 7.1, ffmpeg takes a clip's
