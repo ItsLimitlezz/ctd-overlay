@@ -52,7 +52,7 @@ export function nextThumbDelay(mode: ThumbMode, status: number): number | null {
 export interface StreamSource {
   previewUrl: string;
   liveUrl: string;
-  /** e.g. 'Guest feed "Remote cam 1"'. */
+  /** e.g. 'Extra feed "Remote cam 1"'. */
   label: string;
   problem: FeedProblem | null;
   /** Shown in the player while it is offline. */

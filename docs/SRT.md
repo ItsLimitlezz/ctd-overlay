@@ -3,7 +3,7 @@
 Relay's bundled MediaMTX also listens for **SRT** on one UDP port (`SRT_PORT`, default **8890**).
 It carries the same feeds with the same keys as RTMP:
 
-- **Ingest:** OBS (or FFmpeg, Larix, …) sends a profile's Landscape/Vertical feed or a guest feed
+- **Ingest:** OBS (or FFmpeg, Larix, …) sends a profile's Landscape/Vertical feed or an extra feed
   over SRT instead of RTMP.
 - **Pull link:** an OBS Media Source (or FFmpeg/VLC) reads a feed over SRT with that feed's Pull link
   read key.

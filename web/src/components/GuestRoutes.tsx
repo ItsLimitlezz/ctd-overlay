@@ -201,7 +201,7 @@ function AddRoute({ profileId, slot, onDone }: { profileId: string; slot: string
             />
           </div>
           <span className="small muted">
-            The profile then uses the guest exactly like a feed from OBS. Relay refuses while OBS is sending that feed, and never starts the profile's Go
+            The profile then uses this extra feed exactly like a feed from OBS. Relay refuses while OBS is sending that feed, and never starts the profile's Go
             live.
           </span>
         </>

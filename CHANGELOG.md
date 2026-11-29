@@ -17,6 +17,19 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
   **Copy with steps** includes them. A **Check your delay** help has the five-minute clock test.
 - `npm run e2e:srt` also measures Media Source option strings through Relay, and checks that both tracks are found.
 
+### Changed
+- The last places the web UI said "guest feed" now say **extra feed**:
+  - the empty card, the **Add extra feed** button and the slot limit;
+  - the route help, and the route refusal "Nothing is being sent to this extra feed right now";
+  - the codec warning;
+  - the issue titles and messages, "Extra feed "…" lost" and "Extra feed "…" is HEVC", which CTD Live also shows.
+
+  The issue kinds (`guest.feed.*`), the API, the `/guest/<slot>` address and the settings are unchanged.
+
+### Docs
+- New **docs/README.md**: what each guide is for (extra feeds, routes, Pull link, SRT, SRTLA, stream issues, permissions, feed timing, reports …), linked from the README.
+- docs/GUEST-FEEDS.md, PREVIEW.md, SECURITY.md and SRT.md say "extra feeds" for the UI, with a naming note: the address and the API keep *guest*.
+
 ### Fixed
 - **docs/PULL-LINK.md recommended `probesize=32`, which gives no picture at all** (measured with the real MediaMTX/FFmpeg). It now recommends `fflags=nobuffer probesize=32768 analyzeduration=0`:
   - a joining player starts ≈0 s behind over RTMP, and the SRT latency over SRT;

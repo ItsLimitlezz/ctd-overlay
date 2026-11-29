@@ -67,7 +67,7 @@ export function GuestFeedsCard({ profileId, isAdmin }: { profileId: string; isAd
           )
         ) : (
           <>
-            {data.guestFeeds.length === 0 && <p className="muted">No guest feeds yet.{isAdmin ? ' Add one, then send its ingest details to your guest.' : ''}</p>}
+            {data.guestFeeds.length === 0 && <p className="muted">No extra feeds yet.{isAdmin ? ' Add one, then use its ingest details in the sending app, or send them to your guest.' : ''}</p>}
             <ul className="guest-feeds">
               {data.guestFeeds.map((g) => (
                 <GuestRow key={g.slot} profileId={profileId} list={data} g={g} isAdmin={isAdmin} onWatch={() => setWatching(g)} onChanged={list.reload} />
@@ -265,12 +265,12 @@ function AddGuest({ profileId, list, onAdded }: { profileId: string; list: Guest
     }
   };
 
-  if (full) return <p className="small muted">{list.maxSlots} guest feeds is the most per profile on this server.</p>;
+  if (full) return <p className="small muted">{list.maxSlots} extra feeds is the most per profile on this server.</p>;
   return (
     <form className="row" onSubmit={add}>
       <TextInput value={name} onValueChange={setName} maxLength={GUEST_NAME_MAX} placeholder={`Feed ${list.guestFeeds.length + 1}`} aria-label="New extra feed name" />
       <Button type="submit" variant="primary" size="sm" loading={busy}>
-        Add guest feed
+        Add extra feed
       </Button>
     </form>
   );

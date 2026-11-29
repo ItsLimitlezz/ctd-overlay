@@ -46,7 +46,7 @@ describe('guest.feed.offline', () => {
     expect(sent).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(sent).toEqual([`raised:guest.feed.offline|${SLOT}`]);
-    expect(raised[0]).toMatchObject({ kind: 'guest.feed.offline', severity: 'warning', title: 'Guest feed "Remote cam 1" lost', subject: { type: 'guest.feed', slot: SLOT, name: 'Remote cam 1' }, onProgram: null });
+    expect(raised[0]).toMatchObject({ kind: 'guest.feed.offline', severity: 'warning', title: 'Extra feed "Remote cam 1" lost', subject: { type: 'guest.feed', slot: SLOT, name: 'Remote cam 1' }, onProgram: null });
     tracker.guestFeed(P, guest());
     expect(sent.at(-1)).toBe(`cleared:guest.feed.offline|${SLOT}:recovered`);
     expect(tracker.list(P)).toEqual([]);
@@ -98,7 +98,7 @@ describe('guest.feed.offline', () => {
     vi.advanceTimersByTime(ISSUE_HOLDS.feed);
     tracker.guestFeed(P, guest({ online: false, name: 'Cam A' }));
     expect(sent.at(-1)).toBe(`updated:guest.feed.offline|${SLOT}`);
-    expect(raised.at(-1)?.title).toBe('Guest feed "Cam A" lost');
+    expect(raised.at(-1)?.title).toBe('Extra feed "Cam A" lost');
   });
 });
 
@@ -106,7 +106,7 @@ describe('guest.feed.codec', () => {
   it('raised at once for HEVC (session or not), cleared as recovered (H.264), ended (stopped) or removed (slot gone)', () => {
     tracker.guestFeed(P, guest({ problem: HEVC }));
     expect(sent).toEqual([`raised:guest.feed.codec|${SLOT}`]);
-    expect(raised[0]).toMatchObject({ kind: 'guest.feed.codec', severity: 'warning', title: 'Guest feed "Remote cam 1" is HEVC' });
+    expect(raised[0]).toMatchObject({ kind: 'guest.feed.codec', severity: 'warning', title: 'Extra feed "Remote cam 1" is HEVC' });
     tracker.guestFeed(P, guest({ problem: HEVC })); // a bitrate change: no second raise
     expect(sent).toHaveLength(1);
     tracker.guestFeed(P, guest());

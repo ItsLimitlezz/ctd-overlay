@@ -187,9 +187,9 @@ describe.skipIf(!!process.env.CI_NO_BROWSER)('guest feed routing UI (Chromium)',
     await expect.poll(() => custom.textContent()).toContain('(key set)');
     expect(await page.content()).not.toContain(KEY);
 
-    // Start while the guest isn't sending: refused with the reason.
+    // Start while nothing is sent to the extra feed: refused with the reason.
     await route.getByRole('button', { name: 'Start' }).click();
-    await page.getByText(/isn't sending right now/).first().waitFor();
+    await page.getByText(/being sent to this extra feed right now/).first().waitFor();
 
     // The guest sends: start it; the route runs and Club's Landscape card names its source.
     guestOnline();

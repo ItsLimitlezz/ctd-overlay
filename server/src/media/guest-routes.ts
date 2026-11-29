@@ -309,7 +309,7 @@ export class GuestRoutes {
     if (run.active) return this.view(run, profileId, true);
     this.refuseWhileLive(run, 'start');
     if (!this.opts.guests.feed(profileId, slot)?.online) {
-      throw new GuestRouteError(409, 'feed_offline', "The guest isn't sending right now; a route can only run while they do.");
+      throw new GuestRouteError(409, 'feed_offline', 'Nothing is being sent to this extra feed right now; a route can only run while something is.');
     }
     const why = await this.launch(run);
     if (why) {
