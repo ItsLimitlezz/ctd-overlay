@@ -40,6 +40,7 @@ import { migrations } from './store/migrations.js';
 import { openStore } from './store/index.js';
 import { BUILTIN_DIR, createTemplateRegistry } from './templates/registry.js';
 import { templateRoutes } from './templates/api.js';
+import { createTemplateListing } from './templates/listing.js';
 import { createGithub, githubRoutes } from './templates/github.js';
 import { createTemplateSources } from './templates/sources.js';
 import { VERSION } from './version.js';
@@ -234,7 +235,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       // An overlay's URL is the public URL's, else the one the request came to (the guard checked
       // it is one of the platform's own names).
       ...overlayApiRoutes({ api, overlays, templates, shows, audit, connections: connectors, streams, obs: data.obs, base: (req) => config.publicUrl || `${req.client.https ? 'https' : 'http'}://${req.headers.host}` }),
-      ...templateRoutes({ api, templates, overlays, sources, audit, config, fetch, lookup, github: github.auth }),
+      ...templateRoutes({ api, templates, overlays, sources, listing: createTemplateListing({ store, templates }), audit, config, fetch, lookup, github: github.auth }),
       // The GitHub token template installs use (Settings → Integrations → GitHub).
       ...githubRoutes({ api, github }),
       // A file is in use while an overlay, a lineup, a cue or a plan points to it (03 §3.4).

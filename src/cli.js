@@ -34,6 +34,7 @@ import { isTimezone } from './shows/time.js';
 import { StoreVersionError } from './store/migrate.js';
 import { MigrateError } from './templates/migrate.js';
 import { packageFromDir, validatePackage } from './templates/package.js';
+import { createTemplateListing } from './templates/listing.js';
 import { BUILTIN_DIR, createTemplateRegistry, TemplateError, validateTemplate } from './templates/registry.js';
 import { fetchPackage, parseSource, SourceError } from './templates/sources.js';
 import { writeZip, ZipError } from './templates/zip.js';
@@ -98,6 +99,10 @@ These drive the running platform (start it first):
   show plan add <show> --date <YYYY-MM-DD> [--go-live HH:MM] [--day-boundary HH:MM]
         [--lineup <file.json>] [--settings <file.json>]   becomes the show at that day's start
   show plan delete <show> <plan>
+  template hide <id>                      leave a template that ships with the platform out of
+                                          the new-overlay list (it stays installed, and the
+                                          overlays on it keep working)
+  template unhide <id>                    offer it in the new-overlay list again
   overlay take <slug> <scene> [--transition ...]     an overlay outside a show
   overlay fire <slug> <action> [--args <json>]
   overlay url <slug>                      its URL for OBS, with its key (one per canvas)
@@ -221,22 +226,31 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         let data;
         let pins = null;
         let templates;
+        // Which bundled templates the new-overlay list leaves out (template hide): undefined when
+        // it can't be told.
+        let hidden;
         try {
           data = openFor('template list', cfg);
           templates = data.templates;
           pins = (id, version) => data.overlays.pinnedBy(id, version).length;
+          hidden = createTemplateListing({ store: data.store, templates }).isHidden;
         } catch (err) {
           if (!(err instanceof StartupError) || err.code !== 'locked') throw err;
-          // The platform holds the data directory: list what is installed, without touching it.
+          // The platform holds the data directory: list what is installed, without touching it,
+          // and ask the platform which are hidden.
           templates = createTemplateRegistry({ dirs: [BUILTIN_DIR], dataDir: cfg.dataDir, log: logger(), readOnly: true });
+          try {
+            const ids = new Set((await everything('/templates')).filter((t) => t.hidden).map((t) => t.id));
+            hidden = (id) => ids.has(id);
+          } catch { /* not told: the list says nothing about it */ }
         }
         try {
           const rows = templates.list()
             .sort((a, b) => (a.id === b.id ? 0 : a.id < b.id ? -1 : 1))
-            .map((t) => ({ id: t.id, version: t.version, name: t.manifest.name, category: t.manifest.category, build: t.build, source: templates.fromPlatform(t) ? 'bundled' : 'installed', overlays: pins ? pins(t.id, t.version) : undefined }));
+            .map((t) => ({ id: t.id, version: t.version, name: t.manifest.name, category: t.manifest.category, build: t.build, source: templates.fromPlatform(t) ? 'bundled' : 'installed', ...(hidden ? { hidden: hidden(t.id) } : {}), overlays: pins ? pins(t.id, t.version) : undefined }));
           if (opts.json) json(rows);
           else {
-            for (const r of rows) out(`${`${r.id}@${r.version}`.padEnd(40)} ${r.build}  ${r.source.padEnd(9)} ${r.overlays === undefined ? '' : `${r.overlays} overlay${r.overlays === 1 ? '' : 's'}`}`);
+            for (const r of rows) out(`${`${r.id}@${r.version}`.padEnd(40)} ${r.build}  ${r.source.padEnd(9)} ${r.overlays === undefined ? '' : `${r.overlays} overlay${r.overlays === 1 ? '' : 's'}`}${r.hidden ? '  hidden from the new-overlay list' : ''}`.trimEnd());
             if (!pins) out('(the platform is running, so overlay counts are not shown)');
           }
           return 0;
@@ -364,6 +378,17 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         } finally {
           data.close();
         }
+      }
+
+      // A setting of the running platform (PATCH /templates/:id), like the user and token commands.
+      case 'template hide':
+      case 'template unhide': {
+        if (rest.length !== 1) return usage(`template ${verb} takes one template id`);
+        const t = await platform('PATCH', `/templates/${encodeURIComponent(rest[0])}`, { hidden: verb === 'hide' });
+        if (opts.json) json({ id: t.id, name: t.name, hidden: t.hidden });
+        else if (t.hidden) out(`${t.name} (${t.id}) is out of the new-overlay list. It stays installed: overlays on it keep working, and its page can still make one. skp template unhide ${t.id} puts it back.`);
+        else out(`${t.name} (${t.id}) is in the new-overlay list.`);
+        return 0;
       }
 
       case 'template uninstall': {

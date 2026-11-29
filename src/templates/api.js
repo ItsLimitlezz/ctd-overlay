@@ -6,6 +6,8 @@
 //   GET    /api/v1/templates/:id/versions/:version/previews/<path>   a preview image (its path in previews/)
 //   POST   /api/v1/templates                      install: a .skp/.zip as the body, or { "url" }
 //                                                 (an https URL or a GitHub repository, 04 §4.13)
+//   PATCH  /api/v1/templates/:id                  { hidden }: a template that ships with the platform
+//                                                 out of (or back in) the new-overlay list
 //   DELETE /api/v1/templates/:id                  uninstall every version, or ?version= one
 //   POST   /api/v1/templates/validate             lint a package without installing it (04 §4.11)
 //   GET    /api/v1/templates/sources · POST { source, autoUpgrade?, template?, tagPrefix? } · DELETE …/sources/:ref
@@ -25,7 +27,8 @@ const PACKAGE_LIMIT = 100 * 1024 * 1024; // 07 §7.11
 
 // github: who GitHub is asked as (templates/github.js auth: the token saved in Settings →
 // Integrations, else SKP_GITHUB_TOKEN).
-export function templateRoutes({ api, templates, overlays, sources, audit, config, fetch, lookup, github }) {
+// listing: which bundled templates the new-overlay picker leaves out (templates/listing.js).
+export function templateRoutes({ api, templates, overlays, sources, listing, audit, config, fetch, lookup, github }) {
   const tag = 'Templates';
   const r = (def) => api.route({ tag, ...def });
   const versionView = (t) => ({ version: t.version, build: t.build, source: templates.fromPlatform(t) ? 'bundled' : t.receipt?.source?.kind || 'installed', overlays: overlays.pinnedBy(t.id, t.version) });
@@ -45,6 +48,9 @@ export function templateRoutes({ api, templates, overlays, sources, audit, confi
       previews: previewsOf(versions[0]),
       latest: versions[0].version,
       versions: versions.map(versionView),
+      // Whether it ships with the platform, and if so whether the new-overlay picker leaves it out.
+      bundled: listing.bundled(id),
+      hidden: listing.isHidden(id),
     };
   }
   // The URLs of a version's previews, each part encoded (a space, # or % in a name); only those the
@@ -143,6 +149,21 @@ export function templateRoutes({ api, templates, overlays, sources, audit, confi
     } }),
     // 201 installed, or 200: that build of that version was installed already (nothing to do).
     r({ method: 'POST', path: '/api/v1/templates', scope: 'templates:write', summary: 'Install a package (the body) or { url }', body: { raw: true, json: ['url'], limit: PACKAGE_LIMIT }, status: [201, 200], run: ({ body, req, who }) => install(body, req, who) }),
+    // Hidden or not, a template stays installed, in the gallery and usable: overlays on it keep
+    // running, and its page (or this API) still makes new ones. Only the picker leaves it out.
+    r({ method: 'PATCH', path: '/api/v1/templates/:id', scope: 'templates:write', summary: 'Hide a template that ships with the platform from the new-overlay list, or show it there again ({ hidden })', body: { fields: ['hidden'] }, run: ({ params, body, req, who }) => {
+      if (typeof body.hidden !== 'boolean') throw new ApiError(422, 'invalid', '"hidden" is true (leave it out of the new-overlay list) or false (offer it there).');
+      let changed;
+      try {
+        changed = listing.setHidden(params.id, body.hidden);
+      } catch (err) {
+        if (err.code === 'not-found') throw new ApiError(404, 'not-found', err.message);
+        if (err.code === 'not-bundled') throw new ApiError(422, 'invalid', err.message);
+        throw err;
+      }
+      if (changed) record(who, req, body.hidden ? 'template.hide' : 'template.unhide', { target: params.id });
+      return summary(params.id);
+    } }),
     r({ method: 'DELETE', path: '/api/v1/templates/:id', scope: 'templates:write', summary: 'Uninstall every version, or ?version= one', query: ['version'], run: ({ params, url, req, who }) => {
       const version = url.searchParams.get('version') || undefined;
       const removed = templates.uninstall(params.id, version, { pinnedBy: overlays.pinnedBy, actor: who.label });

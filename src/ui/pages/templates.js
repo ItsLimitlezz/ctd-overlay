@@ -9,6 +9,8 @@
 //   POST   /api/v1/templates/validate (the raw package)     the check, without installing
 //   POST   /api/v1/templates (the raw package, or { url })  install
 //   DELETE /api/v1/templates/:id[?version=]                 uninstall a version, or every one
+//   PATCH  /api/v1/templates/:id { hidden }                  a built-in one out of (or back in) the
+//                                                            new-overlay list (Settings → Templates too)
 //   GET/POST /api/v1/templates/sources · DELETE …/:ref · POST …/sources/check[?source=]
 //   GET    /api/v1/integrations/github/repos/:owner/:name/releases   Test: a repository's releases
 //   POST   /api/v1/overlays { slug, template: { id, version } }   "Use template"
@@ -177,6 +179,15 @@ function inUse(what, slugs, detail) {
   });
 }
 
+// A built-in template out of the new-overlay list, or back in it. Nothing else changes: it stays
+// installed and here, and the overlays on it keep running. Resolves with its summary, or undefined.
+async function setHidden(button, t, hidden) {
+  const name = t.name || t.id;
+  return run(button, () => api.patch(apiOf(t.id), { hidden }), {
+    done: hidden ? `"${name}" is hidden from the new-overlay list. Overlays on it keep working.` : `"${name}" is back in the new-overlay list`,
+  });
+}
+
 // ---- the gallery -----------------------------------------------------------------------------
 export async function list(view, ctx) {
   ctx.setTitle('Templates');
@@ -233,8 +244,23 @@ export async function list(view, ctx) {
       h('div.row',
         canvases.length ? badge(canvases.map((c) => ratio(c.width, c.height)).join(' · ')) : null,
         t.latest ? badge(`Version ${t.latest}`) : null,
-        badge(originLabel(origin), origin === 'bundled' ? 'ok' : undefined)),
-      h('div.row', h('a.btn.primary', { href: pageOf(t.id) }, 'Preview and use')));
+        badge(originLabel(origin), origin === 'bundled' ? 'ok' : undefined),
+        t.hidden ? badge('Hidden', 'warn') : null),
+      t.hidden ? h('p.small.muted', 'Not offered under Overlays → New overlay. Overlays on it keep working.') : null,
+      h('div.row', h('a.btn.primary', { href: pageOf(t.id) }, 'Preview and use'), t.hidden && canWrite ? restoreButton(t) : null));
+  }
+
+  // "Show in the new-overlay list": a hidden built-in template back in the picker.
+  function restoreButton(t) {
+    const b = h('button.btn', {
+      type: 'button',
+      'aria-label': `Show ${t.name || t.id} in the new-overlay list`,
+      onclick: async () => {
+        const out = await setHidden(b, t, false);
+        if (out) await refreshTemplates().catch(() => {});
+      },
+    }, 'Show in the new-overlay list');
+    return b;
   }
 
   function syncUrl() {
@@ -823,12 +849,21 @@ export async function detail(view, ctx) {
   if (canUse && latest) headActions.push(h('button.btn.primary', { type: 'button', onclick: () => useTemplate() }, 'Use template'));
   if (canWrite && versions.length && versions.every((v) => v.source !== 'bundled')) {
     headActions.push(menu('More', [{ label: 'Uninstall template', danger: true, onSelect: () => uninstall() }]));
+  } else if (canWrite && t.bundled) {
+    // Built in: it can't be uninstalled, but it can leave the new-overlay list (Settings → Templates).
+    headActions.push(menu('More', [{
+      label: t.hidden ? 'Show in the new-overlay list' : 'Hide from the new-overlay list',
+      onSelect: async () => {
+        if (await setHidden(null, t, !t.hidden)) ctx.navigate(`/templates/${api.seg(t.id)}`, { replace: true });
+      },
+    }]));
   }
   const where = { github: ' from GitHub', url: ' from a link', package: ' from a file' }[versions.find((v) => v.source !== 'bundled')?.source] || '';
   mount(view,
     pageHead(name, { crumbs: [{ label: 'Templates', href: '#/templates' }], actions: headActions }),
     h('div.stack',
       t.description || m.description ? h('p', t.description || m.description) : null,
+      t.hidden ? notice(['Hidden: Overlays → New overlay doesn\'t offer it. It stays installed, the overlays on it keep working, and Use template still makes one. ', canWrite ? h('a', { href: '#/settings/templates' }, 'Settings → Templates') : null].filter(Boolean)) : null,
       outside ? notice(`This template was installed${where}, from outside the platform. Templates are code: this one runs in OBS and in the previews on this page.`, 'warn') : null,
       previewCard,
       h('div.grid.wide', scenesCard, actionsCard, feedsCard, aboutCard, versionsCard)));

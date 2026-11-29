@@ -82,6 +82,7 @@ const ACTIONS = {
   'overlay.key-required': 'Changed whether an overlay\'s URL needs its key', 'overlay.key-rotate': 'Made a new key for an overlay',
   'template.install': 'Installed a template', 'template.uninstall': 'Uninstalled a template', 'template.update': 'Updated a template by itself',
   'template.follow': 'Followed a template\'s repository', 'template.unfollow': 'Stopped following a template\'s repository',
+  'template.hide': 'Hid a template from the new-overlay list', 'template.unhide': 'Put a template back in the new-overlay list',
   'github.connect': 'Connected GitHub', 'github.disconnect': 'Disconnected GitHub', 'github.app': 'Set the GitHub app for signing in',
   'import.v0.show.create': 'Imported a show from v0', 'import.v0.show.delete': 'Replaced a show with one from v0',
   'import.v0.overlay.create': 'Imported an overlay from v0', 'import.v0.overlay.update': 'Updated an overlay from v0',
@@ -242,6 +243,7 @@ export async function settings(view, ctx) {
     { id: 'account', label: 'Account', build: accountTab },
     ctx.can('users:admin') ? { id: 'users', label: 'Users', build: usersTab } : null,
     { id: 'tokens', label: 'API tokens', build: tokensTab },
+    ctx.can('templates:write') ? { id: 'templates', label: 'Templates', build: templatesTab } : null,
     ctx.can('templates:write') ? { id: 'integrations', label: 'Integrations', build: integrationsTab } : null,
     { id: 'security', label: 'Security', build: securityTab },
     ctx.can('audit:read') ? { id: 'audit', label: 'Audit log', build: auditTab } : null,
@@ -326,6 +328,39 @@ async function appearanceTab(panel, ctx, life) {
       h('div.field', h('label', { for: accent.id }, 'Accent colour'), h('div.row', accent, resetAccent), accentHint),
       density),
     ctx.can('system:admin') ? installationCard(ctx, life) : null));
+}
+
+// ---- Templates: which built-in ones Overlays → New overlay offers (templates:write) ------------
+// Each box saves at once. Hiding deletes nothing: the template stays installed and in the gallery
+// (tagged Hidden), and the overlays already on it keep running.
+async function templatesTab(panel, ctx, life) {
+  const all = await api.all('/api/v1/templates');
+  if (!life.alive) return;
+  const builtIn = all.filter((t) => t.bundled).sort((a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id)));
+  const row = (t) => {
+    const name = t.name || t.id;
+    const box = h('input', { type: 'checkbox', name: `list-${t.id}`, checked: !t.hidden });
+    const state = h('span.hint');
+    const sync = () => {
+      box.checked = !t.hidden;
+      state.textContent = t.hidden ? 'Hidden: not offered under New overlay. It stays installed, and overlays on it keep working.' : 'Offered under New overlay.';
+    };
+    box.addEventListener('change', async () => {
+      const hidden = !box.checked;
+      const out = await run(box, () => api.patch(`/api/v1/templates/${api.seg(t.id)}`, { hidden }), {
+        done: hidden ? `"${name}" is hidden from the new-overlay list` : `"${name}" is back in the new-overlay list`,
+      });
+      if (out && typeof out === 'object') Object.assign(t, out);
+      if (life.alive) sync();
+    });
+    sync();
+    // The whole row a 44 px target, the box keeping its size when the words wrap.
+    return h('li', h('label.field.check', box, h('span', h('strong', name), ' ', h('span.small.muted', `version ${t.latest}`), h('br'), 'Show in the new-overlay list', h('br'), state)));
+  };
+  mount(panel, h('div.stack', card('The new-overlay list',
+    h('p.muted', 'The templates that come with CTD Overlay, and whether Overlays → New overlay offers them. Untick one you don\'t use so it can\'t be picked by mistake. Hiding one deletes nothing: it stays installed and in ', h('a', { href: '#/templates' }, 'Templates'), ' (tagged Hidden), the overlays already on it keep working, and its own page still makes new ones.'),
+    builtIn.length ? h('ul.list', builtIn.map(row)) : h('p.muted', 'No built-in templates are installed.'),
+    h('p.small.muted', 'Templates you installed are always offered: uninstall one to take it out.'))));
 }
 
 // The installation's name and logo, for everyone (system:admin).

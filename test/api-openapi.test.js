@@ -274,6 +274,8 @@ test('a tour of every route: each success it answers, the type it answers in, th
   await call('POST', '/overlays/up/revert', { body: {} });
   await call('DELETE', '/templates/dev.skp.sample?version=1.1.0');
   await call('DELETE', '/overlays/up');
+  await call('PATCH', '/templates/com.dprtmnt.chat', { body: { hidden: true } });
+  await call('PATCH', '/templates/com.dprtmnt.chat', { body: { hidden: false } });
 
   // A show: commands, its cues (with the operator's overrides) and a plan.
   await call('POST', '/shows', { body: { name: 'Night', overlays: ['main'], date: '2026-10-17', timezone: 'America/Toronto', lineup: [{ time: '22:00', name: 'VIK' }] } });

@@ -208,6 +208,16 @@ The show's graphics can switch when OBS does: OBS on **BRB** puts the overlays o
 
 <img src="images/text-clock.png" alt="Text & Clock: MIAMI OR BUST, Road to Miami · Day 3, STARTING IN 09:58" width="760">
 
+- **Hide built-in templates you don't use:** **Settings → Templates** lists the templates that
+  come with CTD Overlay, each with **Show in the new-overlay list** (on by default). Untick one
+  (the bundled *D/PRTMNT TAKEOVER*, say, beside your own *Takeover - DPRTMNT*) and **Overlays →
+  New overlay** stops offering it. Nothing is deleted: it stays installed and in **Templates**,
+  tagged **Hidden**, the overlays already on it keep working and can still be upgraded, and its
+  own page (**Use template**) still makes one on purpose. **Show in the new-overlay list** on its
+  card in **Templates** (or the box again) puts it back. Templates you installed yourself are
+  always offered: uninstall one to take it out. From the command line, with the platform
+  running: `npm run skp -- template hide com.dprtmnt.takeover` and `template unhide …`; the API
+  is `PATCH /api/v1/templates/<id>` with `{ "hidden": true }` (or `false`).
 - **Your own templates:** the [template kit](template-kit/TEMPLATE-GUIDE.md) explains how to build
   one, and has a prompt you can give another AI to generate one.
 - **Updates from GitHub:** install from a repository's release with **Install its new releases by
