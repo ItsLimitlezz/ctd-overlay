@@ -252,8 +252,21 @@ async function readLimited(res, max) {
 }
 
 const GITHUB_JSON = Object.freeze({ accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' });
-// A list of releases is bigger than one release (each carries its notes).
-const LIST_BYTES = (max) => max.apiBytes * 4;
+// A source with a tag prefix reads the repository's releases, newest first, a page at a time (the
+// most GitHub gives in one), until one is its own: in a repository with several templates, the one
+// released most often can push the others' newest release past the first page. At most
+// RELEASE_PAGES pages are read (1000 releases).
+export const RELEASES_PER_PAGE = 100;
+export const RELEASE_PAGES = 10;
+// A page of releases is bigger than one release (each carries its notes): 4 times a release's
+// limit for 30 of them, as much per release for a page of 100.
+const LIST_BYTES = (max) => Math.ceil((max.apiBytes * 4 * RELEASES_PER_PAGE) / 30);
+// Whether GitHub says there is a page after this one (its Link header); without the header, a full
+// page may have one.
+const hasNext = (res, count) => {
+  const link = res.headers.get('link');
+  return link ? /<[^>]*>\s*;\s*rel="?next"?/i.test(link) : count >= RELEASES_PER_PAGE;
+};
 
 // A failed answer from GitHub's API, in words that say what to do. A 404 (or a 403 that isn't
 // the rate limit) on a release is either a release that isn't there or a repository this token
@@ -303,40 +316,35 @@ async function readable(fetchFn, repo, { auth, signal, max, net }) {
 
 // The release a GitHub source points at: its tag; else, with a tag prefix or other sources of
 // the same repository (others: their prefixes), the newest published release whose tag is this
-// source's (ownsTag); else the latest published one. { unchanged } when the ETag says nothing
-// changed, else { tag, etag, download: { name, url, size, accept } }. The file: the one
-// source.asset names, else one named like `pattern` (assetPattern of what was installed before),
-// else the .skp, else a .zip, else the source zip.
+// source's (ownsTag), read page by page (listedRelease); else the latest published one.
+// { unchanged } when the ETag says nothing changed, else { tag, etag, download: { name, url,
+// size, accept } }. The file: the one source.asset names, else one named like `pattern`
+// (assetPattern of what was installed before), else the .skp, else a .zip, else the source zip.
 async function githubRelease(fetchFn, source, { auth = { from: 'none' }, etag, pattern, tagPrefix, others = [], signal, max = SOURCE_LIMITS, net }) {
   const token = auth.token;
   const listed = source.tag === undefined && Boolean(tagPrefix || others.length);
-  const url = source.tag !== undefined
-    ? `${API}/repos/${source.repo}/releases/tags/${encodeURIComponent(source.tag)}`
-    : listed ? `${API}/repos/${source.repo}/releases?per_page=30` : `${API}/repos/${source.repo}/releases/latest`;
-  const headers = { ...GITHUB_JSON };
-  if (etag) headers['if-none-match'] = etag;
-  const deadline = anySignal(signal, max.apiMs);
-  const res = await request(fetchFn, url, { headers, token, signal: deadline, max, net });
-  if (res.status === 304) {
-    await res.body?.cancel().catch(() => {});
-    return { unchanged: true, etag };
-  }
-  const whatRelease = source.tag !== undefined ? `release "${source.tag}"` : 'published release';
-  if (!res.ok) throw await githubProblem(fetchFn, res, { repo: source.repo, auth, whatRelease, signal, max, net });
   let body;
+  let found;
   if (listed) {
-    const list = await readJson(res, deadline, max, LIST_BYTES(max));
-    if (!Array.isArray(list)) throw new SourceError('GitHub\'s answer has no releases in it.', 'bad-response');
-    body = list.find((r) => r && !r.draft && !r.prerelease && typeof r.tag_name === 'string' && ownsTag(tagPrefix, r.tag_name, others));
-    if (!body) {
-      const theirs = others.filter((q) => q !== tagPrefix && q.length > (tagPrefix || '').length && q.startsWith(tagPrefix || ''));
-      const besides = theirs.length ? ` but those of ${theirs.map((q) => `"${q}"`).join(', ')}, which other sources follow` : '';
-      throw new SourceError(tagPrefix
-        ? `${source.repo} has no published release whose tag starts with "${tagPrefix}"${besides}.`
-        : `${source.repo} has no published release but those of the other sources that follow it (tags starting with ${others.map((q) => `"${q}"`).join(', ')}).`, 'no-release');
-    }
+    found = await listedRelease(fetchFn, source, { auth, etag, tagPrefix, others, signal, max, net });
+    if (found.unchanged) return found;
+    body = found.release;
   } else {
+    const deadline = anySignal(signal, max.apiMs);
+    const url = source.tag !== undefined
+      ? `${API}/repos/${source.repo}/releases/tags/${encodeURIComponent(source.tag)}`
+      : `${API}/repos/${source.repo}/releases/latest`;
+    const headers = { ...GITHUB_JSON };
+    if (typeof etag === 'string') headers['if-none-match'] = etag;
+    const res = await request(fetchFn, url, { headers, token, signal: deadline, max, net });
+    if (res.status === 304) {
+      await res.body?.cancel().catch(() => {});
+      return { unchanged: true, etag };
+    }
+    const whatRelease = source.tag !== undefined ? `release "${source.tag}"` : 'published release';
+    if (!res.ok) throw await githubProblem(fetchFn, res, { repo: source.repo, auth, whatRelease, signal, max, net });
     body = await readJson(res, deadline, max);
+    found = { etag: res.headers.get('etag') || undefined };
   }
   if (!body || typeof body !== 'object' || typeof body.tag_name !== 'string') throw new SourceError('GitHub\'s answer has no release in it.', 'bad-response');
   const assets = (Array.isArray(body.assets) ? body.assets : []).filter((a) => a && typeof a.name === 'string');
@@ -360,7 +368,50 @@ async function githubRelease(fetchFn, source, { auth = { from: 'none' }, etag, p
     if (typeof body.zipball_url !== 'string') throw new SourceError('The release has no .skp or .zip attached and no source zip.', 'bad-response');
     download = { name: 'source zip', url: body.zipball_url };
   }
-  return { tag: body.tag_name, etag: res.headers.get('etag') || undefined, download, notes: trimNotes(typeof body.body === 'string' ? body.body : '') };
+  return { tag: body.tag_name, etag: found.etag, download, notes: trimNotes(typeof body.body === 'string' ? body.body : '') };
+}
+
+// One ETag per page read: a string for one page, a list for more, none if a page had none.
+const etagOf = (etags) => (!etags.every(Boolean) ? undefined : etags.length === 1 ? etags[0] : etags);
+
+// The newest published release whose tag is this source's, from the repository's releases a page
+// at a time, newest first: it stops at the first page that has one, at the last page, or after
+// RELEASE_PAGES. Its ETag is one per page read up to the one that had it (a string for the first
+// page alone, as before; a list for more). Checked again, each of those pages is asked for with its
+// ETag: all of them unchanged (304s, which GitHub doesn't count against its rate limit) is
+// { unchanged }. A page that changed is read, and the search goes on from it: the pages before it
+// are as they were, so the release isn't on them. Each page has the time limit one request has.
+async function listedRelease(fetchFn, source, { auth, etag, tagPrefix, others, signal, max, net }) {
+  const known = Array.isArray(etag) ? etag.filter((e) => typeof e === 'string') : typeof etag === 'string' ? [etag] : [];
+  const etags = [];
+  for (let page = 1; page <= RELEASE_PAGES; page += 1) {
+    const headers = { ...GITHUB_JSON };
+    const ask = page <= known.length ? known[page - 1] : undefined;
+    if (ask) headers['if-none-match'] = ask;
+    const url = `${API}/repos/${source.repo}/releases?per_page=${RELEASES_PER_PAGE}${page > 1 ? `&page=${page}` : ''}`;
+    const deadline = anySignal(signal, max.apiMs);
+    const res = await request(fetchFn, url, { headers, token: auth.token, signal: deadline, max, net });
+    if (res.status === 304 && ask) {
+      await res.body?.cancel().catch(() => {});
+      etags.push(ask);
+      // The page the release was found on is unchanged (and no page before it has a release of
+      // this source's, changed or not): nothing to do but keep the pages' ETags as they are now.
+      if (page === known.length) return { unchanged: true, etag: etagOf(etags) };
+      continue;
+    }
+    if (!res.ok) throw await githubProblem(fetchFn, res, { repo: source.repo, auth, whatRelease: 'published release', signal, max, net });
+    const list = await readJson(res, deadline, max, LIST_BYTES(max));
+    if (!Array.isArray(list)) throw new SourceError('GitHub\'s answer has no releases in it.', 'bad-response');
+    etags.push(res.headers.get('etag') || '');
+    const release = list.find((r) => r && !r.draft && !r.prerelease && typeof r.tag_name === 'string' && ownsTag(tagPrefix, r.tag_name, others));
+    if (release) return { release, etag: etagOf(etags) };
+    if (!list.length || !hasNext(res, list.length)) break;
+  }
+  const theirs = others.filter((q) => q !== tagPrefix && q.length > (tagPrefix || '').length && q.startsWith(tagPrefix || ''));
+  const besides = theirs.length ? ` but those of ${theirs.map((q) => `"${q}"`).join(', ')}, which other sources follow` : '';
+  throw new SourceError(tagPrefix
+    ? `${source.repo} has no published release whose tag starts with "${tagPrefix}"${besides}${etags.length >= RELEASE_PAGES ? ` in its newest ${RELEASE_PAGES * RELEASES_PER_PAGE}` : ''}.`
+    : `${source.repo} has no published release but those of the other sources that follow it (tags starting with ${others.map((q) => `"${q}"`).join(', ')}).`, 'no-release');
 }
 
 // A repository's releases, newest first, for choosing one to install (and a check that the token

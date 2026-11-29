@@ -443,8 +443,10 @@ each new release by itself.
   repository that releases other things too: the operator gives it when following (`tagPrefix`,
   or `owner/name#overlay-v`), or it comes from the tag of the newest version already installed
   from that repository that no other source of it follows, else from the first release the
-  source installs (a bare `v` is no prefix). It then reads the repository's newest releases and
-  takes the newest published one (no draft, no pre-release) with the prefix.
+  source installs (a bare `v` is no prefix). It then reads the repository's releases, newest
+  first, page by page until a page has one with the prefix (at most 10 pages of 100), and takes
+  the newest published one (no draft, no pre-release) with the prefix, so one template released
+  more often than another in the same repository never hides the other's newest release.
 - One repository **MAY** hold several templates, each released under its own tag prefix
   (`takeover-v1.3.0`, `gta-v1.0.0`). A source is the repository **and** its tag prefix: the same
   repository can be followed once per distinct prefix, and following it again with a prefix
@@ -478,7 +480,8 @@ each new release by itself.
   (`GET /api/v1/integrations/github/repos/<owner>/<name>/releases`), so the operator picks a
   release and its file rather than typing a tag.
 - The platform checks each source on an interval (default hourly), using `ETag`s (or a URL's
-  `Last-Modified`) so an unchanged release costs one small request. Downloads have the package
+  `Last-Modified`) so an unchanged release costs one small request (one per page of releases a
+  source with a prefix read to find it, each with its own `ETag`). Downloads have the package
   limits of §4.1 and a time limit. A release that fails validation is not installed: the error
   is shown on the source, with the validation warnings of any release that does install, and a
   release that failed for good is not downloaded again until the source publishes another.

@@ -398,3 +398,82 @@ test('a first release can\'t take a template installed from a release another pr
   assert.match(r.error.message, /release gta-v1\.0\.0, which another source of it follows/);
   assert.equal(d.templates.get(GTA, '9.0.0'), undefined);
 });
+
+// A release with a file that is never downloaded: what a busy template's older releases are here.
+const filler = (gh, prefix, from, count) => {
+  for (let i = 0; i < count; i += 1) gh.release(KIT, `${prefix}0.0.${from + i}`, { assets: [{ name: `old-${from + i}.skp`, data: 'x' }] });
+};
+const listPages = (gh, from = 0) => gh.requests.slice(from).filter((q) => q.host === 'api.github.com' && q.path === `/repos/${KIT}/releases`);
+
+test('a prefix whose newest release is past GitHub\'s first page of releases is still found: pages are read until one has it, with an ETag each', async (t) => {
+  const gh = await fakeGithub(t);
+  gh.release(KIT, ...gta('1.0.0'));
+  // The takeover is released 45 times after GTA's last (beyond the 30 a page held before), then
+  // 100 times more: GTA's newest is on the second page of 100.
+  filler(gh, 'takeover-v', 1, 144);
+  gh.release(KIT, ...takeover('1.0.0'));
+  const { config } = dirs(t);
+  const d = data(t, config, gh);
+  d.sources.add(KIT, { tagPrefix: 'takeover-v' });
+  const g = d.sources.add(`${KIT}#gta-v`);
+
+  let from = gh.requests.length;
+  const [show, gtaFirst] = await d.sources.check();
+  assert.deepEqual([show.tag, show.installed?.version, show.error?.code], ['takeover-v1.0.0', '1.0.0', undefined]);
+  assert.deepEqual([gtaFirst.tag, gtaFirst.installed?.id, gtaFirst.installed?.version, gtaFirst.error?.code], ['gta-v1.0.0', GTA, '1.0.0', undefined]);
+  const pages = listPages(gh, from);
+  assert.deepEqual(pages.map((q) => [q.query.per_page, q.query.page]), [['100', undefined], ['100', undefined], ['100', '2']], 'the show\'s source stops at the first page; GTA\'s reads the second');
+  assert.equal(downloads(gh, from).length, 2, 'the newest of each, nothing else');
+  const etag = d.sources.get(g.id).data.etag;
+  assert.ok(Array.isArray(etag) && etag.length === 2 && etag.every((e) => typeof e === 'string' && e), `an ETag per page: ${JSON.stringify(etag)}`);
+
+  // Nothing new: both of GTA's pages answer 304 to their ETags, nothing is downloaded.
+  from = gh.requests.length;
+  let [r] = await d.sources.check(g.id);
+  assert.equal(r.unchanged, true);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(listPages(gh, from).map((q) => [q.query.page, q.headers['if-none-match']]), [[undefined, etag[0]], ['2', etag[1]]]);
+  assert.equal(downloads(gh, from).length, 0);
+
+  // Another takeover release changes every page; GTA's newest is still its 1.0.0: read again,
+  // nothing downloaded, and the new ETags kept.
+  gh.release(KIT, ...takeover('1.1.0'));
+  from = gh.requests.length;
+  [r] = await d.sources.check(g.id);
+  assert.deepEqual([r.tag, r.unchanged, r.error?.code], ['gta-v1.0.0', true, undefined]);
+  assert.equal(downloads(gh, from).length, 0);
+  const after = d.sources.get(g.id).data.etag;
+  assert.ok(Array.isArray(after) && after.length === 2 && after[0] !== etag[0], 'the pages\' new ETags');
+
+  // GTA's next release is the newest: on the first page, one request, and installed.
+  gh.release(KIT, ...gta('1.1.0'));
+  from = gh.requests.length;
+  [r] = await d.sources.check(g.id);
+  assert.deepEqual([r.tag, r.installed?.version, r.error?.code], ['gta-v1.1.0', '1.1.0', undefined]);
+  assert.equal(listPages(gh, from).length, 1);
+  assert.equal(typeof d.sources.get(g.id).data.etag, 'string', 'one page: one ETag');
+  assert.deepEqual(d.templates.versions(SHOW).map((v) => v.version), ['1.0.0'], 'GTA\'s source installs nothing of the show\'s');
+});
+
+test('a prefix with no release reads at most 10 pages, then says so; the last page of a shorter list ends the search', async (t) => {
+  const gh = await fakeGithub(t);
+  filler(gh, 'takeover-v', 1, 1050);
+  const { config } = dirs(t);
+  const d = data(t, config, gh);
+  const s = d.sources.add(`${KIT}#gta-v`);
+  let from = gh.requests.length;
+  let [r] = await d.sources.check(s.id);
+  assert.equal(r.error?.code, 'no-release');
+  assert.match(r.error.message, /has no published release whose tag starts with "gta-v" in its newest 1000\.$/);
+  assert.deepEqual(listPages(gh, from).map((q) => q.query.page || '1'), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+
+  const short = await fakeGithub(t);
+  filler(short, 'takeover-v', 1, 150);
+  const e = data(t, dirs(t).config, short);
+  const u = e.sources.add(`${KIT}#gta-v`);
+  from = short.requests.length;
+  [r] = await e.sources.check(u.id);
+  assert.equal(r.error?.code, 'no-release');
+  assert.match(r.error.message, /starts with "gta-v"\.$/);
+  assert.equal(listPages(short, from).length, 2, 'two pages hold all 150');
+});
