@@ -88,7 +88,10 @@ templates/
   one's source takes the tags that start with it.
 - A bare `v1.3.0` tag belongs to no prefix: keep it for a repository with one template.
 - GitHub's "latest release" is whichever template was released last. That's fine: a source
-  with a prefix reads the repository's newest releases and takes the newest with its prefix.
+  with a prefix reads the repository's releases, newest first, a page of 100 at a time, until a
+  page has one with its prefix, and takes the newest of those. So one template released many times
+  doesn't hide another's newest release. It reads at most 10 pages (the newest 1000 releases),
+  and an unchanged check costs one small request per page it read.
 
 ### Attaching the right package
 

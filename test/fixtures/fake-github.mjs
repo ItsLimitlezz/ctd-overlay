@@ -34,10 +34,10 @@ export async function startFakeGithub() {
     res.end(text);
   };
   // A JSON answer with an ETag, or 304 when If-None-Match has it.
-  const tagged = (req, res, body) => {
+  const tagged = (req, res, body, headers = {}) => {
     const etag = `"${createHash('sha1').update(JSON.stringify(body)).digest('hex').slice(0, 16)}"`;
-    if (req.headers['if-none-match'] === etag) return send(res, 304, undefined, { etag });
-    return send(res, 200, body, { etag });
+    if (req.headers['if-none-match'] === etag) return send(res, 304, undefined, { etag, ...headers });
+    return send(res, 200, body, { etag, ...headers });
   };
   const releaseJson = (repo, r) => ({
     id: r.id,
@@ -94,8 +94,14 @@ export async function startFakeGithub() {
           const r = sees(m[1]);
           if (!r) return send(res, 404, { message: 'Not Found' });
           // Read from the URL as text: a test may be counting the query parameters the platform reads.
-          const per = Number(/[?&]per_page=(\d+)/.exec(req.url)?.[1]) || 30;
-          return tagged(req, res, [...r.releases].reverse().slice(0, per).map((x) => releaseJson(m[1], x)));
+          // Pages as GitHub's: per_page at most 100 (30 by default), page from 1, and a Link header
+          // naming the next page while there is one.
+          const per = Math.min(Number(/[?&]per_page=(\d+)/.exec(req.url)?.[1]) || 30, 100);
+          const page = Math.max(Number(/[?&]page=(\d+)/.exec(req.url)?.[1]) || 1, 1);
+          const all = [...r.releases].reverse();
+          const more = all.length > page * per;
+          const link = more ? { link: `<https://api.github.com/repos/${m[1]}/releases?per_page=${per}&page=${page + 1}>; rel="next"` } : {};
+          return tagged(req, res, all.slice((page - 1) * per, page * per).map((x) => releaseJson(m[1], x)), link);
         }
         if ((m = /^\/repos\/([^/]+\/[^/]+)\/releases\/(?:latest|tags\/(.+))$/.exec(p))) {
           const r = sees(m[1]);
