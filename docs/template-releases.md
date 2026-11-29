@@ -161,6 +161,12 @@ In the admin pages: **Templates → Automatic updates → Follow a repository**,
 **Install template → From GitHub or a link** with **Install its new releases by themselves**
 ticked fills the prefix in from the release picked (`takeover-v1.3.0` → `takeover-v`).
 
+**Templates → Automatic updates** then lists each source in one line, with the facts the CTD OBS
+plugin's Overlays dock shows: `owner/name · takeover-v → Takeover - DPRTMNT (installed v1.3.0,
+latest v1.4.0)`. *Installed* is the template's newest version on this platform, *latest* the
+newest release the source has seen (one that failed to install included, so the two differ until
+it is fixed).
+
 With the repository followed more than once, name a source with its prefix:
 `template update owner/name#gta-v`, `template unfollow owner/name#takeover-v` (`owner/name` alone is
 ambiguous then, and says so). Following it again with a prefix already followed is refused.

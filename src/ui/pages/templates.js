@@ -18,6 +18,7 @@
 import * as api from '../api.js';
 import { ago, badge, bytes, confirm, dialog, empty, field, focusBack, h, menu, mount, notice, pageHead, preview, run, tabs, toast } from '../dom.js';
 import { CONNECT_ROUTE, problemNotice, repoOf, repoTest, tagPrefixOf } from '../github.js';
+import { compareVersions, versionOfTag } from '../versions.js';
 
 // ---- words -----------------------------------------------------------------------------------
 const CATEGORIES = {
@@ -298,6 +299,8 @@ export async function list(view, ctx) {
     state.templates = next.sort((a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id)));
     renderCategories();
     renderGallery();
+    // Each source's line says the installed version: drawn again with the templates it names.
+    if (state.sources.length) renderSources();
   }
 
   // -- installing
@@ -492,6 +495,19 @@ export async function list(view, ctx) {
     ? `${s.repo || s.label}${s.tag !== undefined ? ` (release ${s.tag} only)` : s.tagPrefix ? ` · releases ${s.tagPrefix}…` : ''}`
     : s.url || s.label || s.id);
 
+  // What a source updates, as the CTD OBS plugin's Overlays dock says it (the overlay summary,
+  // src/connectors/summary.js): "owner/name · takeover-v → Takeover - DPRTMNT (installed v1.2.0,
+  // latest v1.3.0)". Installed: the template's newest version here. Latest: the newest the source
+  // has seen, installed or not (a release that failed included).
+  function sourceLine(s) {
+    const where = s.kind === 'github' ? `${s.repo || s.label}${s.tag !== undefined ? `@${s.tag}` : s.tagPrefix ? ` · ${s.tagPrefix}` : ''}` : s.url || s.label || s.id;
+    if (!s.templateId) return `${where} → nothing installed yet`;
+    const installed = state.templates.find((t) => t.id === s.templateId)?.latest;
+    const latest = [s.version, versionOfTag(s.failed?.release), versionOfTag(s.release)].filter(Boolean).sort((a, b) => compareVersions(b, a))[0];
+    const facts = [installed ? `installed v${installed}` : 'not installed', latest ? `latest v${latest}` : null].filter(Boolean).join(', ');
+    return `${where} → ${nameOf(s.templateId)} (${facts})`;
+  }
+
   function sourceItem(s) {
     const title = sourceName(s);
     const pending = arr(s.pending).length;
@@ -502,11 +518,11 @@ export async function list(view, ctx) {
     return h('li',
       h('div.grow',
         h('div.truncate', { title }, h('strong', title)),
+        h('div.small', { 'data-source-line': '' }, sourceLine(s)),
         h('div.row', badge(s.kind === 'github' ? 'GitHub' : 'Link'),
           s.kind === 'github' && s.tag === undefined ? badge(s.tagPrefix ? `Tag prefix ${s.tagPrefix}` : 'No tag prefix') : null,
           s.autoUpgrade === 'off' ? badge('Overlays upgrade by hand') : badge('Overlays follow safe updates', 'ok')),
-        h('div.small',
-          s.templateId ? ['Updates ', h('a', { href: pageOf(s.templateId) }, nameOf(s.templateId)), s.version ? `, newest ${s.version}` : ''] : 'Nothing installed from it yet'),
+        s.templateId ? h('div.small', 'Updates ', h('a', { href: pageOf(s.templateId) }, nameOf(s.templateId))) : null,
         h('div.small.muted', facts),
         s.warning?.message ? h('div.notice.warn.small', s.warning.message) : null,
         s.error?.message ? h('div.notice.danger.small', `The last check failed: ${s.error.message}`,

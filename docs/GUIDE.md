@@ -222,7 +222,8 @@ The show's graphics can switch when OBS does: OBS on **BRB** puts the overlays o
   one, and has a prompt you can give another AI to generate one.
 - **Updates from GitHub:** install from a repository's release with **Install its new releases by
   themselves** ticked. New releases then install within the hour, and overlays move to them when
-  it's safe.
+  it's safe. **Templates → Automatic updates** shows each followed repository as
+  *owner/name · prefix → template (installed vX, latest vY)*, as the CTD OBS plugin's dock does.
 
 ## 8. Keeping it updated
 

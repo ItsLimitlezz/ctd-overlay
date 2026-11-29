@@ -8,6 +8,7 @@
 // One in a show offers a saved change to the show's other overlays of its template, since
 // settings (the copy too) are each overlay's own. Leaving with a change not saved asks first.
 import * as api from '../api.js';
+import { compareVersions } from '../versions.js';
 import { needsWords } from '../action-needs.js';
 import { ago, badge, confirm, copy, copyField, dialog, empty, field, h, isPhone, menu, mount, notice, pageHead, preview, prompt, run, settingsParam, tabs, toast } from '../dom.js';
 import { followObsCard } from '../obs.js';
@@ -52,30 +53,6 @@ const stable = (v) => JSON.stringify(v ?? {}, (k, x) => (isObj(x) ? Object.fromE
 const sameValue = (a, b) => stable([a === undefined ? null : a]) === stable([b === undefined ? null : b]);
 const andList = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 
-// SemVer precedence, as the platform orders versions (src/templates/registry.js).
-function compareVersions(a, b) {
-  const parse = (v) => {
-    const [core, pre] = String(v ?? '').split('+')[0].split(/-(.*)/s);
-    return { nums: core.split('.').map(Number), pre: pre === undefined ? [] : pre.split('.') };
-  };
-  const x = parse(a);
-  const y = parse(b);
-  for (let i = 0; i < 3; i++) if (x.nums[i] !== y.nums[i]) return (x.nums[i] || 0) < (y.nums[i] || 0) ? -1 : 1;
-  if (!x.pre.length || !y.pre.length) return x.pre.length === y.pre.length ? 0 : x.pre.length ? -1 : 1;
-  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
-    const p = x.pre[i];
-    const q = y.pre[i];
-    if (p === undefined) return -1;
-    if (q === undefined) return 1;
-    if (p === q) continue;
-    const pn = /^\d+$/.test(p);
-    const qn = /^\d+$/.test(q);
-    if (pn && qn) return Number(p) < Number(q) ? -1 : 1;
-    if (pn !== qn) return pn ? -1 : 1;
-    return p < q ? -1 : 1;
-  }
-  return 0;
-}
 
 // A schema with its $ref followed inside the manifest ("#/definitions/…").
 function deref(root, schema) {

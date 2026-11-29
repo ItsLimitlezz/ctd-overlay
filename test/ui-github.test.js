@@ -232,5 +232,19 @@ test('one repository with two templates: Install fills the tag prefix in from th
   await page.waitFor('[...document.querySelectorAll("dialog[open] .notice.danger")].some((n) => /#gta-v is already followed/.test(n.textContent))', 10000);
   await click(page, 'dialog[open] button', 'Cancel');
   assert.equal(platform.sources.list().length, 2);
+
+  // Each source in one line, the facts the CTD OBS plugin's Overlays dock shows: the repository and
+  // prefix, the template, the version installed and the newest release. A release that can't be
+  // installed is the latest all the same, and the installed version stays.
+  const lines = () => page.eval('[...document.querySelectorAll("[data-view] [data-source-line]")].map((e) => e.textContent)');
+  assert.deepEqual((await lines()).sort(), [
+    `${KIT} · gta-v → com.dprtmnt.gta (installed v1.0.0, latest v1.0.0)`,
+    `${KIT} · takeover-v → com.dprtmnt.show (installed v1.3.0, latest v1.3.0)`,
+  ]);
+  gh.release(KIT, 'takeover-v1.4.0', { assets: [{ name: 'dprtmnt-takeover-1.4.0.skp', data: 'not a package' }] });
+  await platform.sources.check(undefined, { force: true });
+  await page.eval('location.reload()');
+  await page.waitFor('document.querySelectorAll("[data-view] [data-source-line]").length === 2 && [...document.querySelectorAll("[data-view] [data-source-line]")].some((e) => e.textContent.includes("installed v1.3.0"))', 15000);
+  assert.ok((await lines()).includes(`${KIT} · takeover-v → com.dprtmnt.show (installed v1.3.0, latest v1.4.0)`), (await lines()).join(' | '));
   assert.deepEqual(page.problems.filter((p) => !p.startsWith('network:')), []);
 });
