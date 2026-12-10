@@ -83,6 +83,7 @@ async function relay(opts: { enabled?: boolean; port?: number; status?: StudioSt
       start: () => {},
       stop: async () => {},
       status: () => opts.status ?? running,
+      addChildEnv: () => {},
     };
     bindStudio(services, studio);
   }

@@ -43,9 +43,9 @@ import { createSecretBox, loadMasterKey } from './security/secretbox.js';
 import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import type { AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
-import { bindStudio, createStudio, describeStudio, studioOf, type StudioChildEnv } from './studio/index.js';
+import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
 import { createTlsManager } from './tls/tls-manager.js';
-import { startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
+import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 // Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
 import { publicBaseUrlFn } from './tunnel/public-url.js';
 import { bindRemoteAccess, RemoteAccess, remoteAccessOf, TUNNEL_SECRET_SCOPE } from './tunnel/remote-access.js';
@@ -310,9 +310,8 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   bindIssueHistoryDatabase(services, db);
   // Relay Pro's Studio: CTD Overlay as a child process Relay supervises, served under /studio/
   // (docs/relay-pro/STUDIO.md). Started in main() once Relay listens; never on the streaming path.
-  // More environment for the child (each function is read at every start) goes in studioChildEnv.
-  const studioChildEnv: StudioChildEnv[] = [];
-  bindStudio(services, createStudio({ config, log: log.child({ mod: 'studio' }), childEnv: studioChildEnv }));
+  // More environment for the child (read at every start) is added with studio.addChildEnv().
+  bindStudio(services, createStudio({ config, log: log.child({ mod: 'studio' }) }));
   return services;
 }
 
@@ -372,6 +371,8 @@ export async function main(): Promise<void> {
     log.error({ error: errorMessage(err) }, 'internal link for Relay Pro Studio could not start');
     return null;
   });
+  // The Studio child gets the link's address and token file at every start (none when it didn't start).
+  if (internalLink) studioOf(services)?.addChildEnv(() => ({ ...internalLinkEnv() }));
 
   await services.tls.start((material) => {
     if (tlsMaterial) {

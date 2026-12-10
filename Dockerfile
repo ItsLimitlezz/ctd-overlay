@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # Relay Pro: CTD Relay and CTD Overlay in one image. Relay (relay/Dockerfile, which this follows
-# stage for stage) is the front door: web UI + API, MediaMTX, FFmpeg, srtla_rec, Playwright
-# Chromium. Overlay (overlay/: plain JavaScript, no npm packages) is copied in as it is and run by
+# stage for stage) is the front door: web UI + API, MediaMTX, FFmpeg, srtla_rec, cloudflared (remote
+# access without port forwarding, §5), Playwright Chromium. Overlay (overlay/: plain JavaScript, no npm packages) is copied in as it is and run by
 # Relay as a supervised child process (relay/server/src/studio/, docs/relay-pro/STUDIO.md). It needs
 # only Node 24, which Relay's image has, and Relay's static ffmpeg (SKP_FFMPEG defaults to FFMPEG_BIN).
 # Build from the repository root (the context holds both halves):
@@ -43,8 +43,8 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev --no-audit --no-fund
 
 # ---------------------------------------------------------------------------------------------------
-# 4. tools: pinned, checksum-verified MediaMTX + FFmpeg/ffprobe static builds for the TARGET
-#    architecture (downloaded and extracted only, so this runs on the build machine).
+# 4. tools: pinned, checksum-verified MediaMTX + FFmpeg/ffprobe static builds and cloudflared (with its
+#    Apache-2.0 LICENSE) for the TARGET architecture (downloaded and extracted only, so this runs on the build machine).
 # ---------------------------------------------------------------------------------------------------
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS tools
 ARG TARGETARCH
@@ -100,12 +100,13 @@ ENV NODE_ENV=production \
     MEDIAMTX_BIN=/opt/ctd/tools/mediamtx \
     FFMPEG_BIN=/opt/ctd/tools/ffmpeg \
     SRTLA_BIN=/opt/ctd/tools/srtla_rec \
+    CLOUDFLARED_BIN=/opt/ctd/tools/cloudflared \
     OVERLAY_DIR=/app/overlay \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     CTD_IN_CONTAINER=1 \
     NPM_CONFIG_UPDATE_NOTIFIER=false
 
-# tini: PID 1 that forwards signals and reaps FFmpeg/MediaMTX/srtla_rec/Chromium/Overlay children.
+# tini: PID 1 that forwards signals and reaps FFmpeg/MediaMTX/srtla_rec/cloudflared/Chromium/Overlay children.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini ca-certificates fonts-liberation fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/*
@@ -126,6 +127,7 @@ RUN npx --no playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/* /root/.npm /root/.cache /tmp/*
 
 COPY --from=tools /opt/ctd/tools /opt/ctd/tools
+COPY --from=tools /opt/ctd/tools/cloudflared.LICENSE /usr/share/doc/cloudflared/LICENSE
 COPY --from=srtla /opt/srtla/srtla_rec /opt/ctd/tools/srtla_rec
 COPY --from=srtla /opt/srtla/LICENSE /opt/srtla/SOURCE /usr/share/doc/srtla/
 COPY --from=build /app/dist ./dist
@@ -151,6 +153,7 @@ USER 568:568
 # · 1935 RTMP (LAN only) · 8890/udp SRT · 5000/udp SRTLA
 # · 4848 CTD Overlay's own port: OBS opens overlays there (http://<server>:4848/o/…); overlay URLs are
 #   permanent, so it stays published (OVERLAY_PORT).
+# Not exposed: 8090 (TUNNEL_PORT) listens on 127.0.0.1 inside the container for cloudflared only.
 EXPOSE 8443 8080 1935 8890/udp 5000/udp 4848
 VOLUME ["/data"]
 

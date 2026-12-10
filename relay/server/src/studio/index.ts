@@ -17,6 +17,8 @@ export interface Studio {
   start(): void;
   stop(): Promise<void>;
   status(): StudioStatus;
+  /** More environment for the child from the next start on (section 3: the internal link). */
+  addChildEnv(more: StudioChildEnv): void;
 }
 
 export interface CreateStudioOptions {
@@ -33,6 +35,7 @@ export interface CreateStudioOptions {
 
 export function createStudio(opts: CreateStudioOptions): Studio {
   const env = opts.env ?? process.env;
+  const childEnv: StudioChildEnv[] = [...(opts.childEnv ?? [])];
   const config = loadStudioConfig(env, opts.config, opts.cwd);
   const supervisor: StudioSupervisor = createStudioSupervisor({
     enabled: config.enabled,
@@ -40,7 +43,7 @@ export function createStudio(opts: CreateStudioOptions): Studio {
     command: process.execPath,
     args: config.entry ? [config.entry] : [],
     cwd: config.overlayDir ?? undefined,
-    env: () => studioChildEnv(config, opts.config, env, opts.childEnv),
+    env: () => studioChildEnv(config, opts.config, env, childEnv),
     port: config.port,
     log: opts.log,
     prepare: () => prepareStudioDirs(config),
@@ -51,6 +54,9 @@ export function createStudio(opts: CreateStudioOptions): Studio {
     start: () => supervisor.start(),
     stop: () => supervisor.stop(),
     status: () => supervisor.status(),
+    addChildEnv: (more) => {
+      childEnv.push(more);
+    },
   };
 }
 
