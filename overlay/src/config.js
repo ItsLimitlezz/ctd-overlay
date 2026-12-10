@@ -21,6 +21,7 @@ const SETTINGS = {
   tlsCert: ['SKP_TLS_CERT', 'tls-cert', true],
   tlsKey: ['SKP_TLS_KEY', 'tls-key', true],
   trustProxy: ['SKP_TRUST_PROXY', 'trust-proxy', true],
+  basePath: ['SKP_BASE_PATH', 'base-path', true], // where a trusted proxy serves the admin UI and API (Relay Pro: /studio)
   masterKey: ['SKP_MASTER_KEY', null, false], // a secret: environment only, never a file or a flag
   masterKeyFile: ['SKP_MASTER_KEY_FILE', 'master-key-file', true],
   ffmpeg: ['SKP_FFMPEG', 'ffmpeg', true],
@@ -96,6 +97,11 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
     if (!publicUrl) throw new ConfigError('SKP_EXPOSURE=public requires SKP_PUBLIC_URL: the https:// address people and services reach this platform at.');
   }
   const hosts = parseHosts(get('hosts'));
+  // Behind a trusted proxy that serves the platform under a path (Relay Pro: /studio). Only a
+  // request that proxy forwards with X-Forwarded-Prefix set to it is answered for that path
+  // (http/base-path.js); this port keeps answering at / as before.
+  const basePath = parseBasePath(get('basePath'));
+  if (basePath && !trustProxy.length) throw new ConfigError(`${get('basePath').source} is the path a trusted proxy serves this platform under: set SKP_TRUST_PROXY to that proxy's address too (127.0.0.1 when it runs on this machine).`);
 
   // secrets
   const masterKey = parseMasterKey(get('masterKey'));
@@ -127,7 +133,7 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
   return Object.freeze({
     port, host, exposure, dataDir, configDir,
     tlsCert: tlsCert ? p.resolve(tlsCert) : undefined, tlsKey: tlsKey ? p.resolve(tlsKey) : undefined, hosts,
-    publicUrl, trustProxy, masterKey, masterKeyFile: masterKeyFile ? p.resolve(masterKeyFile) : undefined,
+    publicUrl, trustProxy, basePath, masterKey, masterKeyFile: masterKeyFile ? p.resolve(masterKeyFile) : undefined,
     ffmpeg, logLevel, store, timezone, githubToken, githubClientId, templateCheckMinutes, allowPrivateDownloads, auditDays, allowPlainInternet, warnings: Object.freeze(warnings),
   });
 }
@@ -257,6 +263,17 @@ function parsePublicUrl(picked) {
     throw new ConfigError(`${picked.source} must be an origin only, with no path, query or fragment (got "${v}").`);
   }
   return url.origin;
+}
+
+// A path prefix like /studio: segments of letters, digits and . _ ~ -, no trailing slash. "" and
+// "/" are none.
+function parseBasePath(picked) {
+  const v = str(picked);
+  if (v === undefined || v === '/') return '';
+  if (!/^(\/[A-Za-z0-9._~-]+)+$/.test(v) || v.split('/').some((s) => s === '.' || s === '..')) {
+    throw new ConfigError(`${picked.source} must be a path like /studio: it starts with "/", has no trailing "/", and its parts are letters, digits and . _ ~ - (got "${v}").`);
+  }
+  return v;
 }
 
 // Written the way net.js writes a request's address (normalizeIp), so "::ffff:172.17.0.1" or

@@ -1286,7 +1286,7 @@ async function aboutTab(panel, ctx, life) {
         ? `ffmpeg${caps.ffmpegVersion ? ` ${caps.ffmpegVersion}` : ''}: phone videos are converted for OBS`
         : 'ffmpeg not found: phone videos are kept as uploaded, and OBS may not play them. Install ffmpeg, or set SKP_FFMPEG.'],
       ['Contents', [plural(counts.overlays ?? 0, 'overlay'), plural(counts.shows ?? 0, 'show'), plural(counts.templates ?? 0, 'template')].join(' · ')],
-      ['API', h('a', { href: '/api/v1/openapi.json', target: '_blank', rel: 'noopener' }, 'The API description (OpenAPI)')],
+      ['API', h('a', { href: api.url('/api/v1/openapi.json'), target: '_blank', rel: 'noopener' }, 'The API description (OpenAPI)')],
     ]));
   } else {
     platform = card('This platform', notice(infoR.reason?.message || 'It could not load.', 'danger'));
