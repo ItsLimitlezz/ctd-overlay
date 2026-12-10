@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { API_SCOPES, DEFAULT_PROFILE_ID, type ApiScope } from '../../../shared/types.js';
 import { OBS_BODY_LIMIT, OBS_POSTS_PER_MINUTE, ObsEventsBody, obsStoreFor, parseObsEvents } from './obs.js';
 import { livePreviewOf, previewsOf, registerLiveRoutes } from './live.js';
+import { OBS_WEBHOOK_APP_ID } from './obs-webhook.js';
 import { connectOffersFor, DEVICE_NAME_MAX } from './connect.js';
 import { API_REVISION } from './openapi.js';
 import type { AppMessage } from '../events.js';
@@ -286,6 +287,8 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
     if (id === null) return reply;
     // Apps that unregistered since are left out; `online` follows the hub's 90 s presence rule.
     const apps = obsStore.view(id).flatMap((a) => {
+      // Relay Pro §3: the OBS webhook isn't a registered app; what it said last stands (no presence).
+      if (a.appId === OBS_WEBHOOK_APP_ID) return [{ ...a, online: true, webhook: true }];
       const registered = services.apps.get(a.appId);
       return registered ? [{ ...a, online: registered.online }] : [];
     });

@@ -22,6 +22,10 @@
 //   what is done to the connection's values (cleared, held, ranked as a relay, its chat purged)
 //   is done to its feeds' through the bus; the resource shows them as `feeds`, and the summary
 //   (GET /system/health) the profiles it follows, which feedsOf() gives bindings to check against.
+// - Built in (Relay Pro §3, builtin-relay.js): connections whose record has a source protect()ed
+//   here can't be deleted or signed in to, and their connection settings (protect's `locked`
+//   fields, any secret) change only from the platform itself (update with { internal: true });
+//   the rest (name, on/off, chat, alerts…) is the operator's. The resource says builtIn: true.
 // - Nothing secret leaves it: not in answers, the audit log, health details or logs.
 import { randomBytes as cryptoRandom } from 'node:crypto';
 import { ConnectorError } from './errors.js';
@@ -64,6 +68,9 @@ export function createConnectorHost({
   let started = false;
   let stopped = false;
   const startTimers = new Set();
+  // Relay Pro §3: record source → the config fields only the platform may change (protect()).
+  const protectedSources = new Map();
+  const lockedOf = (doc) => protectedSources.get(doc?.data?.source);
 
   // Origins a test pointed an endpoint at: reached over plain http (http.js 'service').
   const allowHttp = new Set();
@@ -173,6 +180,7 @@ export function createConnectorHost({
     else if (out && now() - out.at < DONE_KEEP_MS) authorization = { flow: out.flow, status: out.status, ...(out.detail ? { detail: out.detail } : {}) };
     return {
       ...records.view(doc),
+      ...(lockedOf(doc) ? { builtIn: true } : {}),
       health: r ? r.health.view() : { status: doc.data.enabled ? 'connecting' : 'disabled', since: doc.data.updatedAt, warnings: [] },
       state: Object.fromEntries(mine.map((e) => [e.key, e.value])),
       ...(mine.some((e) => e.stale) ? { stale: mine.filter((e) => e.stale).map((e) => e.key) } : {}),
@@ -256,6 +264,8 @@ export function createConnectorHost({
     setShareBase(fn) { shareBase = fn; },
     // { sources, shows }: what the overlay summary a connection shares reads (connectors/summary.js).
     setSummaryParts(parts) { summaryParts = { ...parts }; },
+    // Relay Pro §3: connections made with this source are built in (see the top).
+    protect(source, { locked = [] } = {}) { protectedSources.set(source, new Set(locked)); },
 
     async start() {
       if (started) return;
@@ -324,19 +334,27 @@ export function createConnectorHost({
       return every ? profiles.map((p) => p.id) : [];
     },
 
-    create(body, { who, ip } = {}) {
+    // source: the platform's own (a built-in connection), never from a request body.
+    create(body, { who, ip, source } = {}) {
       const def = registry.get(body.connector);
       if (!def) throw new ConnectorError(`There is no connector "${body.connector}"${registry.list().length ? `; there are ${registry.list().map((d) => d.id).join(', ')}` : ''}.`, 'unknown-connector');
       checkEgress(def, body.config || {});
-      const doc = records.create(def, { name: body.name ?? def.name, enabled: body.enabled ?? true, config: body.config ?? {}, secrets: body.secrets ?? {}, actor: who?.label });
+      const doc = records.create(def, { name: body.name ?? def.name, enabled: body.enabled ?? true, config: body.config ?? {}, secrets: body.secrets ?? {}, actor: who?.label, ...(source ? { source } : {}) });
       record('connection.create', who, ip, doc.id, { connector: def.id, name: doc.data.name });
       if (started && !stopped) runnerOf(doc).start();
       return resource(doc);
     },
 
-    async update(id, body, { ifRev, who, ip } = {}) {
+    async update(id, body, { ifRev, who, ip, internal = false } = {}) {
       const doc = docOf(id);
       const def = defOf(doc);
+      const locked = lockedOf(doc);
+      if (locked && !internal) {
+        const before = doc.data.config || {};
+        const moved = body.config === undefined ? [] : [...locked].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(body.config?.[k]));
+        if (body.secrets !== undefined && Object.keys(body.secrets || {}).length) moved.push(...Object.keys(body.secrets));
+        if (moved.length) throw new ConnectorError(`${doc.data.name} is built into Relay Pro: its connection (${moved.join(', ')}) is set by Relay Pro itself. Its other settings can be changed.`, 'builtin', { status: 409 });
+      }
       if (body.config !== undefined) checkEgress(def, body.config || {});
       const { doc: saved, changed, reauth } = records.update(def, doc, body, { ifRev, actor: who?.label });
       if (!changed.length) return resource(saved);
@@ -365,6 +383,7 @@ export function createConnectorHost({
 
     async remove(id, { who, ip, ifRev } = {}) {
       const doc = docOf(id);
+      if (lockedOf(doc)) throw new ConnectorError(`${doc.data.name} is built into Relay Pro and can't be deleted: turn it off instead.`, 'builtin', { status: 409 });
       if (ifRev !== undefined && ifRev !== doc.rev) throw new ConnectorError('It changed meanwhile: read it again, then retry.', 'conflict');
       const fed = overlays?.fedBy(id) || [];
       flows.cancel(id);
@@ -402,6 +421,7 @@ export function createConnectorHost({
     async authorize(id, { who, ip } = {}) {
       const doc = docOf(id);
       const def = defOf(doc);
+      if (lockedOf(doc)) throw new ConnectorError('No sign-in needed: it is linked to Relay Pro by itself.', 'no-sign-in');
       if (!isOAuthFlow(def) && def.auth !== 'pairing') {
         const how = def.auth === 'client-credentials' ? 'it uses its client ID and secret, from its settings'
           : def.auth === 'password' ? 'it uses the password or token in its settings'

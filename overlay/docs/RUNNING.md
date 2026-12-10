@@ -112,6 +112,13 @@ connection keeps working; choose per overlay which profile feeds it when you are
 
 If CTD Relay says the token was revoked, press **Connect again** on the connection's page.
 
+**Inside Relay Pro** (CTD Relay and CTD Overlay as one install): nothing to do. Relay Pro starts
+CTD Overlay with `SKP_RELAY_INTERNAL_URL` (Relay's API on this machine, `http://127.0.0.1:<port>/api/v1`)
+and `SKP_RELAY_INTERNAL_TOKEN_FILE` (the token Relay wrote for it), and the connection **CTD Relay
+(built in)** follows every profile by itself, with no code to approve. It can be turned off or
+renamed, and its chat and alert settings changed, but not deleted; its address and token are Relay
+Pro's. Set both variables or neither; the address must be on this machine.
+
 **Spotify now playing:** connect Spotify for a profile in **CTD Relay → Settings → Spotify**
 (CTD Relay v1.8 or newer). What it plays then feeds that profile's overlays as **now playing**
 (title, artists, album art, progress), for any template that shows the track, with no Spotify

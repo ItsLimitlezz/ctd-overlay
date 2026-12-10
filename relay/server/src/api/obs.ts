@@ -307,6 +307,11 @@ export class ObsStateStore {
     this.profiles.delete(profileId);
   }
 
+  /** Forget one app's state in one profile (Relay Pro §3: an OBS webhook revoked). */
+  forgetAppIn(profileId: string, appId: string): void {
+    this.profiles.get(profileId)?.delete(appId);
+  }
+
   private track(profileId: string, appId: string): AppTrack {
     let apps = this.profiles.get(profileId);
     if (!apps) {

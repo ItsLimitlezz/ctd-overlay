@@ -17,6 +17,7 @@ import { errorMessage } from '../../state/errors';
 import { useApi } from '../../state/hooks';
 import { useProfileContext } from '../../state/profile';
 import { FEED_LABEL } from '../destinations/destination-form';
+import { ObsWebhookCard } from './ObsWebhookCard'; // Relay Pro §3
 
 /** Recommended OBS encoder settings per feed (the app relays without re-encoding). */
 export const ENCODER_ROWS: { setting: string; landscape: string; vertical: string }[] = [
@@ -75,6 +76,7 @@ export function ObsTab() {
         rotating={rotating}
         onRotate={rotate}
       />
+      <ObsWebhookCard profileId={profileId} profileName={current?.name ?? null} />
       <div className="settings-grid">
         <Card title="Main output (landscape)" subtitle="OBS → Settings → Stream">
           <ol className="steps">

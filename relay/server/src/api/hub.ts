@@ -16,6 +16,7 @@ import { LAST_USED_WRITE_INTERVAL_MS } from '../db/api-tokens-repo.js';
 import type { EventBus } from '../events.js';
 import type { AppRegistry, Repos } from '../services.js';
 import { ApiProblem } from './http.js';
+import { isBuiltinToken } from '../studio/internal-link.js';
 import { CONTROL_RE, deepEqual, jsonBytes } from './json.js';
 import type { ApiConnectedApp, ApiOverlay } from './types.js';
 
@@ -242,9 +243,10 @@ export function overlaysFor(apps: readonly Pick<ConnectedApp, 'id' | 'name' | 'o
 export interface AppRegistryDeps {
   /**
    * apiTokens: lets a re-paired app take its id back and supersede its old token (see canTakeOver);
-   * without it ids stay with their token. audit: records superseded tokens being revoked.
+   * without it ids stay with their token. audit: records superseded tokens being revoked. settings:
+   * which token is the built-in Studio one (never superseded; Relay Pro §3).
    */
-  repos: Pick<Repos, 'connectedApps' | 'profiles'> & Partial<Pick<Repos, 'apiTokens' | 'audit'>>;
+  repos: Pick<Repos, 'connectedApps' | 'profiles'> & Partial<Pick<Repos, 'apiTokens' | 'audit' | 'settings'>>;
   bus: EventBus;
   log: Pick<Logger, 'info' | 'warn'>;
   now?: () => number;
@@ -337,6 +339,8 @@ export function createAppRegistry(deps: AppRegistryDeps): AppRegistryHandle {
   const supersede = (oldTokenId: string, token: ApiTokenInfo, appId: string) => {
     const old = tokenById(oldTokenId);
     if (!old || oldTokenId === token.id || !covers(token, old)) return;
+    // Relay Pro §3: the built-in Studio token is never superseded (another app pairing as CTD Overlay can't revoke it).
+    if (repos.settings && isBuiltinToken(repos.settings, oldTokenId)) return;
     if (!superseded.has(oldTokenId)) superseded.set(oldTokenId, { by: token.id, at: now(), appId });
   };
 

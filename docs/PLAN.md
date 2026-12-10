@@ -69,6 +69,28 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   `POST /api/v1/hooks/obs/<secret>` with `{ "recording": true }` or `{ "streaming": false }`,
   a secret per profile, made and revoked in Settings.
 - The Relay app list and the Live page show one product, not two apps.
+- **Status (branch `rp/s3-one-connection`): built and tested; the app list / Live page wording is
+  not done.**
+  - Relay: `relay/server/src/studio/internal-link.ts`. At startup (main.ts, after listen) Relay
+    issues or reuses the token "Relay Pro Studio (built in)" (every profile; `status:read`,
+    `chat:read`, `apps:read`, `apps:write`), writes it to `$DATA_DIR/overlay-config/relay-internal.token`
+    (0600), and serves `/api/v1` only on `127.0.0.1:$RELAY_INTERNAL_PORT` (default a free port),
+    plain HTTP whatever `TLS_MODE`/`LAN_HTTP`. Chosen over the LAN plain-HTTP port because the operator
+    can turn that one off or narrow it (`HTTP_PORT=0`, `LAN_HTTP=off`, `LAN_HTTP_CIDRS`), and over
+    the HTTPS port because Overlay would have to pin a certificate. The supervisor (section 1) calls
+    `internalLinkEnv()` → `{ SKP_RELAY_INTERNAL_URL, SKP_RELAY_INTERNAL_TOKEN_FILE }`.
+  - The token can't be revoked in Settings → API (shown as *built in*, `409 builtin_token`), is
+    never superseded by the hub, and is recreated at the next start when its file or row is gone
+    (rotate: delete the file, restart).
+  - Overlay: `overlay/src/connectors/builtin-relay.js`. With both variables set it makes (or brings
+    up to date) one "CTD Relay (built in)" connection following every profile; it can't be deleted
+    or paired, its address/token/pin/profile are Relay Pro's, the rest is the operator's. The token
+    file is re-read when Relay answers 401 and every 30 s. A non-loopback URL is a startup error.
+  - OBS webhook: `POST /api/v1/hooks/obs/<secret>` (relay `server/src/api/obs-webhook.ts`, admin
+    routes `server/src/http/routes/obs-webhooks.ts`, card in Settings → OBS), docs/API.md §20.
+  - Tests: Relay `studio/internal-link.test.ts`, `api/obs-webhook.test.ts`, and
+    `studio/one-connection.e2e.test.ts` (real Relay API + real Overlay: no pairing, overlays in the
+    hub, webhook → Overlay's `obs.recording`); Overlay `test/builtin-relay.test.js`.
 
 ### 4. Shows that find their stream (Overlay)
 - **Acts on the overlay's own page** (issue #34): a TAKEOVER overlay takes "these acts at these

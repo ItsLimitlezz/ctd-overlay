@@ -4,6 +4,7 @@
 //   PATCH  /api/profiles/:id  [admin] -> Profile (the slug never changes: OBS keys keep working)
 //   DELETE /api/profiles/:id  [admin] -> {} (not the default profile, not while its session runs)
 
+import { obsWebhooksFor } from '../../api/obs-webhook.js';
 import { showSecretScope } from '../../api/v1-show.js';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -145,6 +146,7 @@ const profileRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }
     repos.secrets.deleteScope(profileSecretScope(id, 'ingest'));
     repos.secrets.deleteScope(profileSecretScope(id, 'chat'));
     repos.secrets.deleteScope(profileSecretScope(id, 'spotify'));
+    obsWebhooksFor(services).forgetProfile(id); // Relay Pro §3: its OBS webhook secret
 
     // 6. API tokens limited to it (and the apps they registered). Every-profile tokens stay, but the
     //    resources their apps assigned to this profile go (they would otherwise show as "Deleted
