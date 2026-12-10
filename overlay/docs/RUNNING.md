@@ -173,6 +173,27 @@ changes. The newer plugin picks **Local network** unless you choose Public, per 
 shares a public address over plain HTTP (a public IP address in `SKP_HOSTS` is not used as the
 local one).
 
+### Shows find their stream
+
+With CTD Relay connected, going live in CTD Relay starts the show it belongs to: no button. When a
+profile goes from offline (or starting) to live, CTD Overlay looks for the show:
+
+1. one whose overlays are fed by exactly that profile (**Fed by: Relay · DPRTMNT**), tonight;
+2. else the one whose go-live is nearest to the stream's start, within 90 minutes either side,
+   not live yet, fed by every connection or by that profile among others.
+
+The show's go-live moves to when the stream started (Relay's own start time, when it is from the
+last five minutes), REC starts from 0:00 then, and the countdown ends; the set times stay as
+typed. Live says so (*Went live at 9:30 PM (planned 9:35 PM) — matched to Relay · DPRTMNT*), with
+**Undo** for 10 minutes. Two shows as near: neither starts, the server log warns, and Live asks
+which (**Use this show**). It never changes what feeds a show. A restart in the middle of a stream
+changes nothing: only a change to live counts.
+
+It is the show's **Find its stream** setting (Details; API `findsStream`, command line
+`--finds-stream on|off`): on for a show made now, off for one made before this version. A show that
+also has **REC starts when CTD Relay goes live** gets REC started once. The server log says
+`a show found its stream: CTD Relay went live`, and the audit log `show.found-stream`.
+
 ### Follow OBS scenes
 
 The show's graphics can follow OBS: switch to **BRB** in OBS and the overlays take Be Right Back.
