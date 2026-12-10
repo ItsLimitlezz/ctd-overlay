@@ -89,6 +89,7 @@ Rules that keep the three in step:
 | `show:<showProfileId>` | `rev:<n>` | JSON `[{source,key,value}]`: the third-party secrets of revision `n` of a show profile (v1.9) |
 | `guest:<profileId>` | `<slot id>` | A guest feed slot's ingest key (v1.17, docs/GUEST-FEEDS.md); absent while the key is revoked |
 | `guest-route:<routeId>` | `streamKey` | A guest feed route's custom server stream key (v1.17, docs/GUEST-FEEDS.md → Routing); write-only |
+| `tunnel` | `token` | The Cloudflare tunnel token set in Settings → Remote access (Relay Pro §5, `server/src/tunnel/`); write-only. `TUNNEL_TOKEN` wins over it |
 
 Deleting an account must delete scopes `account:<id>` and `browser:<id>`; deleting a destination deletes `destination:<id>`.
 

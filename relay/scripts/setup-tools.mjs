@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Downloads pinned MediaMTX + FFmpeg static builds into ./tools (or --dest), and on Linux builds the
-// pinned SRTLA receiver + sender (BELABOX/srtla, plain C; docs/SRTLA.md) when a C compiler, make and git
-// are there. Without them SRTLA is skipped with a message (Relay runs without it: SRTLA shows as off).
+// Downloads pinned MediaMTX + FFmpeg static builds and Cloudflare's cloudflared (remote access without
+// port forwarding, Relay Pro §5) into ./tools (or --dest), and on Linux builds the pinned SRTLA
+// receiver + sender (BELABOX/srtla, plain C; docs/SRTLA.md) when a C compiler, make and git are there.
+// Without them SRTLA is skipped with a message (Relay runs without it: SRTLA shows as off).
 //
-//   node scripts/setup-tools.mjs [--os linux|win32|darwin] [--arch x64|arm64] [--dest <dir>] [--force] [--skip-srtla]
+//   node scripts/setup-tools.mjs [--os linux|win32|darwin] [--arch x64|arm64] [--dest <dir>] [--force] [--skip-srtla] [--skip-cloudflared]
 //
 // Plain Node ESM, no dependencies. Archives are verified against the SHA-256 pinned below AND the
 // release's own checksums.sha256 asset, then extracted with the system `tar`
@@ -40,6 +41,24 @@ const FFMPEG = {
   },
 };
 
+// cloudflared (Apache-2.0): https://github.com/cloudflare/cloudflared/releases/tag/2026.11.2. Single
+// binaries (a .tgz on macOS). The release has no checksums file, so only the SHA-256 pinned here is
+// checked: computed from these release assets when pinning (Linux binary also self-reports its
+// checksum: `cloudflared --version` logs "Checksum …"). Its LICENSE (Apache-2.0) is fetched and
+// checked too, and installed next to it as cloudflared.LICENSE. Same version as shared/tunnel.ts.
+const CLOUDFLARED = {
+  version: '2026.11.2',
+  base: 'https://github.com/cloudflare/cloudflared/releases/download/2026.11.2',
+  assets: {
+    'linux-x64': ['cloudflared-linux-amd64', '56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf'],
+    'linux-arm64': ['cloudflared-linux-arm64', '04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281'],
+    'win32-x64': ['cloudflared-windows-amd64.exe', '555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113'],
+    'darwin-x64': ['cloudflared-darwin-amd64.tgz', '6153d9ec629174882a3adbff2f7dc5a24b4f3bdd7ccc38eaa84fba26eb890311'],
+    'darwin-arm64': ['cloudflared-darwin-arm64.tgz', 'f6d58eeec91ad1ec5fd1f7e4a587303772929b2625be5d24068033851c36ff55'],
+  },
+  license: ['https://raw.githubusercontent.com/cloudflare/cloudflared/2026.11.2/LICENSE', '58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd'],
+};
+
 // SRTLA: https://github.com/BELABOX/srtla (AGPL-3.0), built from this exact commit (a git commit id pins
 // the content; it is checked after the fetch). Same pin as the Dockerfile's srtla stage and shared/srtla.ts.
 const SRTLA = {
@@ -51,7 +70,7 @@ const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 const IDLE_TIMEOUT_MS = 60_000;
 
 function parseArgs(argv) {
-  const opts = { os: process.platform, arch: process.arch, dest: path.resolve('tools'), force: false, skipSrtla: false };
+  const opts = { os: process.platform, arch: process.arch, dest: path.resolve('tools'), force: false, skipSrtla: false, skipCloudflared: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -64,8 +83,9 @@ function parseArgs(argv) {
     else if (a === '--dest') opts.dest = path.resolve(next());
     else if (a === '--force') opts.force = true;
     else if (a === '--skip-srtla') opts.skipSrtla = true;
+    else if (a === '--skip-cloudflared') opts.skipCloudflared = true;
     else if (a === '-h' || a === '--help') {
-      console.log('Usage: node scripts/setup-tools.mjs [--os linux|win32|darwin] [--arch x64|arm64] [--dest <dir>] [--force] [--skip-srtla]');
+      console.log('Usage: node scripts/setup-tools.mjs [--os linux|win32|darwin] [--arch x64|arm64] [--dest <dir>] [--force] [--skip-srtla] [--skip-cloudflared]');
       process.exit(0);
     } else throw new Error(`Unknown argument: ${a}`);
   }
@@ -268,10 +288,52 @@ async function install(pkg, label, key, opts, files) {
   }
 }
 
+/** cloudflared: download, check the pinned SHA-256, unpack the macOS .tgz, install with its LICENSE. */
+async function installCloudflared(opts) {
+  const key = `${opts.os}-${opts.arch}`;
+  const asset = CLOUDFLARED.assets[key];
+  if (!asset) throw new Error(`cloudflared: no pinned build for ${key}`);
+  const [name, pinned] = asset;
+  const exe = opts.os === 'win32' ? '.exe' : '';
+  const work = path.join(opts.dest, `.tmp-cloudflared-${randomBytes(4).toString('hex')}`);
+  await fs.mkdir(work, { recursive: true });
+  try {
+    console.log(`cloudflared ${CLOUDFLARED.version}: downloading ${name}`);
+    const file = path.join(work, name);
+    const actual = await download(`${CLOUDFLARED.base}/${name}`, file);
+    if (actual !== pinned) throw new Error(`cloudflared: SHA-256 mismatch for ${name}\n  got    ${actual}\n  pinned ${pinned}`);
+    const [licenseUrl, licensePinned] = CLOUDFLARED.license;
+    const licenseFile = path.join(work, 'LICENSE');
+    const licenseHash = await download(licenseUrl, licenseFile);
+    if (licenseHash !== licensePinned) throw new Error(`cloudflared: SHA-256 mismatch for its LICENSE\n  got    ${licenseHash}\n  pinned ${licensePinned}`);
+    console.log('cloudflared: checksum OK');
+    let src = file;
+    if (name.endsWith('.tgz')) {
+      const out = path.join(work, 'x');
+      await fs.mkdir(out, { recursive: true });
+      await run(tarBinary(), ['-xzf', file, '-C', out]);
+      src = await findFile(out, 'cloudflared');
+      if (!src) throw new Error(`cloudflared: not found in ${name}`);
+    }
+    const dst = path.join(opts.dest, `cloudflared${exe}`);
+    await fs.rm(dst, { force: true });
+    await fs.copyFile(src, dst);
+    if (opts.os !== 'win32') await fs.chmod(dst, 0o755);
+    await fs.copyFile(licenseFile, path.join(opts.dest, 'cloudflared.LICENSE'));
+  } finally {
+    await fs.rm(work, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.os === 'darwin') {
-    console.log('macOS: no pinned static builds. Install the tools with Homebrew instead:\n  brew install ffmpeg mediamtx\nthen set MEDIAMTX_BIN / FFMPEG_BIN (or symlink them into ./tools).');
+    console.log('macOS: no pinned static builds of MediaMTX and FFmpeg. Install them with Homebrew instead:\n  brew install ffmpeg mediamtx\nthen set MEDIAMTX_BIN / FFMPEG_BIN (or symlink them into ./tools).');
+    if (!opts.skipCloudflared) {
+      await fs.mkdir(opts.dest, { recursive: true });
+      await installCloudflared(opts);
+      console.log(`cloudflared ready in ${opts.dest}`);
+    }
     return;
   }
   const key = `${opts.os}-${opts.arch}`;
@@ -297,7 +359,14 @@ async function main() {
   const needFfmpeg = opts.force || !sameTarget || have.ffmpeg !== want.ffmpeg || !(await present(ffmpegFiles));
 
   // Record progress after each tool so a failed second download doesn't redo the first.
-  const record = { os: want.os, arch: want.arch, mediamtx: sameTarget ? (have.mediamtx ?? null) : null, ffmpeg: sameTarget ? (have.ffmpeg ?? null) : null, srtla: sameTarget ? (have.srtla ?? null) : null };
+  const record = {
+    os: want.os,
+    arch: want.arch,
+    mediamtx: sameTarget ? (have.mediamtx ?? null) : null,
+    ffmpeg: sameTarget ? (have.ffmpeg ?? null) : null,
+    srtla: sameTarget ? (have.srtla ?? null) : null,
+    cloudflared: sameTarget ? (have.cloudflared ?? null) : null,
+  };
   const save = () => fs.writeFile(versionsFile, `${JSON.stringify(record, null, 2)}\n`);
 
   if (needMediamtx) {
@@ -310,6 +379,17 @@ async function main() {
     record.ffmpeg = FFMPEG.version;
     await save();
   } else console.log(`ffmpeg ${FFMPEG.version}: up to date`);
+
+  if (!opts.skipCloudflared) {
+    const files = [`cloudflared${exe}`, 'cloudflared.LICENSE'];
+    if (!opts.force && sameTarget && have.cloudflared === CLOUDFLARED.version && (await present(files))) {
+      console.log(`cloudflared ${CLOUDFLARED.version}: up to date`);
+    } else {
+      await installCloudflared(opts);
+      record.cloudflared = CLOUDFLARED.version;
+      await save();
+    }
+  }
 
   if (!opts.skipSrtla) {
     const srtlaFiles = ['srtla_rec', 'srtla_send'];

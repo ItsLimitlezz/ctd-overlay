@@ -37,6 +37,7 @@ import { createRepos } from '../db/repos.js';
 import { EventBus } from '../events.js';
 import authPlugin from '../http/auth-plugin.js';
 import { sendError } from '../http/guards.js';
+import { tunnelTrustPlugin } from '../tunnel/trust.js';
 import assetRoutes from '../http/routes/assets.js';
 import systemRoutes from '../http/routes/system.js';
 import tokenRoutes from '../http/routes/tokens.js';
@@ -359,6 +360,7 @@ export async function createTestApi(
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
   await app.register(websocket);
+  await app.register(tunnelTrustPlugin); // Relay Pro §5, as in http/app.ts
   await app.register(lanHttpPlugin, { services });
   await app.register(authPlugin, { services });
   await app.register(tokenRoutes, { services });

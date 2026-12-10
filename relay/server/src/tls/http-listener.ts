@@ -7,6 +7,7 @@ import net from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { Logger } from 'pino';
 import type { LanHandler } from '../services.js';
+import { hasCloudflareHeaders } from '../tunnel/cloudflare-headers.js';
 import { canonicalIp, classifyIp, type IpClass } from './public-ip.js';
 
 /** token -> key authorization, filled while an ACME order is being validated. */
@@ -220,7 +221,10 @@ export function createHttpListener(opts: {
   /** Classifies the TCP peer address (tests); default isLanClient. */
   isLanClient?: (remoteAddress: string | undefined) => boolean;
 }): HttpListener {
-  const lanClient = opts.isLanClient ?? isLanClient;
+  // A request with Cloudflare's headers came through a tunnel (pointed at this port by mistake) or
+  // pretends to: never a LAN client, whatever its TCP peer (Relay Pro §5, tunnel/trust.ts).
+  const classify = opts.isLanClient ?? isLanClient;
+  const lanClient = (req: http.IncomingMessage) => !hasCloudflareHeaders(req.headers) && classify(req.socket.remoteAddress);
   const route = (req: http.IncomingMessage) =>
     routeHttpRequest({ method: req.method, url: req.url, host: req.headers.host }, { publicPort: opts.publicPort, challenges: opts.challenges });
 
@@ -229,7 +233,7 @@ export function createHttpListener(opts: {
     (req, res) => {
       const isChallenge = req.url?.startsWith(CHALLENGE_PREFIX) === true;
       const lan = isChallenge ? null : (opts.lanHandler?.() ?? null);
-      if (lan && lanClient(req.socket.remoteAddress) && isLanPath(req.url)) {
+      if (lan && lanClient(req) && isLanPath(req.url)) {
         try {
           lan.request(req, res);
         } catch (err) {
@@ -251,7 +255,7 @@ export function createHttpListener(opts: {
   // not handed off gets the same answer a plain request would (redirect / challenge / 400).
   server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
     const lan = opts.lanHandler?.() ?? null;
-    if (lan && lanClient(req.socket.remoteAddress) && isLanUpgradePath(req.url)) {
+    if (lan && lanClient(req) && isLanUpgradePath(req.url)) {
       try {
         lan.upgrade(req, socket, head);
       } catch (err) {

@@ -94,6 +94,11 @@ export function HttpsTab({ tls, onRefresh, refreshing }: HttpsTabProps) {
               <strong>Never forward 1935.</strong> RTMP from OBS stays on your local network.
             </li>
           </ol>
+          {/* Relay Pro §5 */}
+          <p className="field-help">
+            Rather not forward anything? <strong>Settings → Remote access</strong> reaches Relay from anywhere through a Cloudflare tunnel
+            instead, with no ports opened on the router.
+          </p>
         </Card>
         <Card title="Your own domain or reverse proxy" subtitle="Optional. Set these in the container environment, then restart it.">
           <ul className="steps">

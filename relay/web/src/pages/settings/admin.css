@@ -610,3 +610,13 @@
   overflow-wrap: anywhere;
   word-break: break-all;
 }
+
+/* Settings → Remote access (Relay Pro §5): the tunnel's public hostnames. */
+.tunnel-routes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}

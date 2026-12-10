@@ -5,7 +5,9 @@
 //   self-signed  generated + persisted, regenerated when names change or it nears expiry
 //   letsencrypt  ACME HTTP-01 for PUBLIC_HOST, else the public IP (shortlived IP cert);
 //                serves the self-signed certificate until the first issuance succeeds
-//   auto         letsencrypt when the public IP is reachable, else self-signed
+//   auto         letsencrypt when the public IP is reachable, else self-signed; while a tunnel token is
+//                set (Relay Pro §5, remote access through Cloudflare) no Let's Encrypt: the tunnel's
+//                public hostname has Cloudflare's certificate and nothing is forwarded to port 80
 
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -68,6 +70,12 @@ export interface TlsManagerDeps {
   timings: TlsTimings;
   /** Which peers get /api/v1, /dock and /overlay over plain HTTP (default: LAN_HTTP / LAN_HTTP_CIDRS env). */
   lanPolicy: LanClientPolicy;
+  /**
+   * Relay Pro §5: a tunnel token is set (remote access through Cloudflare). TLS_MODE=auto then asks
+   * Let's Encrypt for nothing: it keeps a still-valid certificate it has, else serves the self-signed
+   * one (for LAN HTTPS). Default: never.
+   */
+  tunnelActive: () => boolean;
 }
 
 export const DEFAULT_TLS_TIMINGS: TlsTimings = {
@@ -175,7 +183,8 @@ class DefaultTlsManager implements TlsManager {
         const target = this.acmeTarget();
         const loaded = 'identifier' in target ? await this.loadLe(target.identifier) : null;
         if (!loaded) await this.ensureSelfSigned();
-        if ('error' in target) this.lastError = target.error;
+        if (this.tunnelSkipsAcme()) this.lastError = null;
+        else if ('error' in target) this.lastError = target.error;
         else if (!loaded) this.lastError = this.acmeStateFor(target.identifier)?.lastError ?? null;
         return this.material;
       }
@@ -587,11 +596,32 @@ class DefaultTlsManager implements TlsManager {
     await this.checking;
   }
 
+  /** TLS_MODE=auto with a tunnel token: no Let's Encrypt (Relay Pro §5). */
+  private tunnelSkipsAcme(): boolean {
+    if (this.mode !== 'auto') return false;
+    try {
+      return this.deps.tunnelActive();
+    } catch {
+      return false;
+    }
+  }
+
   private async runCheck(): Promise<void> {
     const interval = this.deps.timings.checkIntervalMs;
 
     if (this.mode === 'self-signed') {
       await this.ensureSelfSigned();
+      this.scheduleCheck(interval);
+      return;
+    }
+
+    if (this.tunnelSkipsAcme()) {
+      // Keep serving a Let's Encrypt certificate while it is valid for more than an hour (no renewal),
+      // then the self-signed one. The tunnel's address has Cloudflare's certificate.
+      const keepLe = this.source !== 'self-signed' && this.source !== 'none' && !!this.info && this.info.notAfter.getTime() - this.deps.now() > HOUR;
+      if (!keepLe) await this.ensureSelfSigned();
+      this.lastError = null;
+      this.nextRenewalAt = null;
       this.scheduleCheck(interval);
       return;
     }
@@ -641,6 +671,7 @@ export function createTlsManager(
     now: deps.now ?? Date.now,
     timings: { ...DEFAULT_TLS_TIMINGS, ...deps.timings },
     lanPolicy: deps.lanPolicy ?? lanClientPolicy(process.env),
+    tunnelActive: deps.tunnelActive ?? (() => false),
   };
   return new DefaultTlsManager({ config, log, settings }, full);
 }

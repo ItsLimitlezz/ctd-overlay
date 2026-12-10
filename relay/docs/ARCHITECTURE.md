@@ -170,6 +170,7 @@ The web UI is port-forwarded to the internet, so security is a core requirement,
 
 - **HTTPS without a domain.** Automatic Let's Encrypt **IP address certificate** for the public IP. These are short-lived (about 6 days) and renew automatically. They are re-issued when the home IP changes. Validation uses HTTP-01, so public port 80 must reach the app's HTTP port (TLS-ALPN-01 on 443 only is a possible later improvement). Optional: bring your own domain or reverse proxy. Fallback: a self-signed certificate with a visible fingerprint.
 - **Only the web port is forwarded.** RTMP ingest (1935) stays on the LAN.
+- **Or nothing is forwarded (Relay Pro §5).** Relay runs `cloudflared` (`server/src/tunnel/`): an outbound Cloudflare tunnel brings the web UI, the API and their WebSockets to a loopback listener of its own (`TUNNEL_PORT`, 8090), whose requests count as internet traffic for every trust decision (SECURITY.md → Remote access). `TLS_MODE=auto` then skips Let's Encrypt. One function builds every outside link: `services.publicBaseUrl()` (the Public address setting, else the tunnel's hostname, else the public IP/host).
 - **Authentication:** username + password with Argon2id hashing, per-IP and per-account rate limiting with lockout, `HttpOnly` + `Secure` + `SameSite=Strict` session cookies, CSRF protection, strict CSP. TOTP 2FA is **optional, off by default**, as a setting for users who want it.
 - **First-run claim:** creating the admin account needs a one-time setup code printed in the container logs, so nobody who finds the port first can claim the instance.
 - **Roles:** `admin` (users, account connections, browser login view, settings) and `operator` (go live, title, chat, health).
@@ -197,7 +198,7 @@ The web UI is port-forwarded to the internet, so security is a core requirement,
 
 - Image: `ghcr.io/itslimitlezz/ctd-relay:<version>` (also published as `ctd-multi-stream`, the pre-rename name).
 - Volume: `/data` (database, browser profiles, certificates, logs) on a TrueNAS dataset.
-- Ports: `443` web (forwarded), `80` optional for HTTP-01 (forwarded), `1935` RTMP (LAN only).
+- Ports: `443` web (forwarded), `80` optional for HTTP-01 (forwarded), `1935` RTMP (LAN only). With a Cloudflare tunnel (Relay Pro §5) none is forwarded; the tunnel's port 8090 is loopback inside the container and never mapped.
 - Install: TrueNAS → Apps → Discover → **Install via YAML** with the compose file from the repo. Later: submit to the TrueNAS community app catalog.
 
 ---

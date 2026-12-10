@@ -36,6 +36,16 @@ Image tags: `latest` is the newest release, `X.Y.Z` is a specific release, `main
 
 ## 3. Forward ports on your router
 
+> [!TIP]
+> **Rather not forward anything?** Relay Pro can reach the internet through a **Cloudflare tunnel** it opens
+> itself: skip this step, and after the first login follow **Settings → Remote access** (step by step:
+> [docs/relay-pro/REMOTE-ACCESS.md](../../docs/relay-pro/REMOTE-ACCESS.md)). It also works behind CGNAT.
+> In short: create a tunnel in Cloudflare, paste its token in **Settings → Remote access** (or set
+> `TUNNEL_TOKEN` under `environment:`), and give the tunnel a public hostname whose service is
+> **HTTP** `localhost:8090`. With `TLS_MODE: auto` the app then doesn't ask Let's Encrypt for a
+> certificate, so ports 80 and 443 need no forward. Nothing to add under `ports:` either: 8090 is
+> inside the container only.
+
 | Public (WAN) port | Forward to | Why |
 |---|---|---|
 | TCP **443** | NAS LAN IP, port **30443** | Web UI over HTTPS |
@@ -85,6 +95,7 @@ Change settings in **Apps** → **Installed** → **ctd-relay** → **Edit**, un
 | Your own domain (DNS or dynamic DNS pointing at your public IP). Gets a normal 90-day certificate. Port 80 still needed. | `PUBLIC_HOST: stream.example.com` |
 | Contact e-mail for Let's Encrypt notices | `ACME_EMAIL: you@example.com` |
 | LAN or VPN only (no port forwarding) | `TLS_MODE: self-signed` |
+| From anywhere with no port forwarding: a Cloudflare tunnel ([REMOTE-ACCESS.md](../../docs/relay-pro/REMOTE-ACCESS.md)) | Keep `TLS_MODE: auto`; paste the token in **Settings → Remote access**, or `TUNNEL_TOKEN: eyJ…` |
 | Your own reverse proxy (Nginx Proxy Manager, Caddy, Traefik) terminates HTTPS | `TLS_MODE: "off"` and `TRUST_PROXY: "true"` |
 | Your own certificate files (put them in the dataset) | `TLS_MODE: manual`, `TLS_CERT_FILE: /data/tls/my.crt`, `TLS_KEY_FILE: /data/tls/my.key` |
 
