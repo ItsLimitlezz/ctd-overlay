@@ -17,6 +17,7 @@ import { BUILTIN, createConnectorRegistry } from './connectors/registry.js';
 import { connectorRoutes } from './connectors/routes.js';
 import { createCrashLog } from './crashlog.js';
 import { createApi } from './http/api.js';
+import { forwardedFrom, prefixOf } from './http/base-path.js';
 import { close, createHttpServer, listen } from './http/server.js';
 import { systemRoutes } from './http/system.js';
 import { uiRoutes } from './http/ui.js';
@@ -234,15 +235,16 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       ...simulateRoutes({ api, overlays, bus, log: log.child('simulate'), holdMs: simulateHoldMs }),
       ...alertRoutes({ api, alerts: data.alerts, overlays, shows }),
       // An overlay's URL is the public URL's, else the one the request came to (the guard checked
-      // it is one of the platform's own names).
-      ...overlayApiRoutes({ api, overlays, templates, shows, audit, connections: connectors, streams, obs: data.obs, base: (req) => config.publicUrl || `${req.client.https ? 'https' : 'http'}://${req.headers.host}` }),
+      // it is one of the platform's own names), or, through the proxy that serves the platform
+      // under SKP_BASE_PATH, the one the person reached that proxy at (it serves /o/ there too).
+      ...overlayApiRoutes({ api, overlays, templates, shows, audit, connections: connectors, streams, obs: data.obs, base: (req) => config.publicUrl || forwardedFrom(req, config.basePath)?.origin || `${req.client.https ? 'https' : 'http'}://${req.headers.host}` }),
       ...templateRoutes({ api, templates, overlays, sources, listing: createTemplateListing({ store, templates }), audit, config, fetch, lookup, github: github.auth }),
       // The GitHub token template installs use (Settings → Integrations → GitHub).
       ...githubRoutes({ api, github }),
       // A file is in use while an overlay, a lineup, a cue or a plan points to it (03 §3.4).
       ...mediaApiRoutes({ api, media, overlays, shows, timeline, audit, now: clock.now }),
       // Connections (06): their setup, sign-in, the OAuth callback and inbound webhooks.
-      ...connectorRoutes({ api, host: connectors, auth, hosts, log: log.child('connectors') }),
+      ...connectorRoutes({ api, host: connectors, auth, hosts, log: log.child('connectors'), prefix: (req) => prefixOf(req, config.basePath) }),
       ...systemRoutes({ api, bus, store, media, templates, overlays, shows, connectors, config, version: VERSION, heartbeatMs, now: clock.now, addresses: () => shared }),
       ...routes,
     ],

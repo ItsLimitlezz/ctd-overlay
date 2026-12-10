@@ -49,7 +49,7 @@ const statusOf = (health) => STATUS[health?.status] || [undefined, health?.statu
 const feedsOf = (caps = []) => caps.map((c) => FEEDS[c]).filter(Boolean);
 const platformName = (p) => PLATFORM[p] || p;
 // A connector's app icon, for the CTD family's own apps (decorative: the name is beside it).
-const APP_ICONS = { 'ctd-multistream': '/ui/relay.svg' };
+const APP_ICONS = { 'ctd-multistream': 'ui/relay.svg' };
 const appIcon = (id) => (APP_ICONS[id] ? h('img.app-icon', { src: APP_ICONS[id], alt: '', width: 28, height: 28 }) : null);
 const signsIn = (def) => Boolean(def && SIGN_IN.has(def.auth));
 const pairs = (def) => def?.auth === 'pairing';

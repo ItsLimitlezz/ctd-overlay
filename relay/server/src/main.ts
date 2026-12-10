@@ -43,6 +43,7 @@ import { createSecretBox, loadMasterKey } from './security/secretbox.js';
 import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import type { AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
+import { bindStudio, createStudio, describeStudio, studioOf, type StudioChildEnv } from './studio/index.js';
 import { createTlsManager } from './tls/tls-manager.js';
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -295,6 +296,11 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   bindReportsDatabase(services, db);
   // The 7-day issue history (docs/API.md §17.7): its own table track too (db/issue-history-repo.ts).
   bindIssueHistoryDatabase(services, db);
+  // Relay Pro's Studio: CTD Overlay as a child process Relay supervises, served under /studio/
+  // (docs/relay-pro/STUDIO.md). Started in main() once Relay listens; never on the streaming path.
+  // More environment for the child (each function is read at every start) goes in studioChildEnv.
+  const studioChildEnv: StudioChildEnv[] = [];
+  bindStudio(services, createStudio({ config, log: log.child({ mod: 'studio' }), childEnv: studioChildEnv }));
   return services;
 }
 
@@ -353,6 +359,13 @@ export async function main(): Promise<void> {
 
   announceSetupCodeIfNeeded(services.repos, log);
 
+  // The Studio (CTD Overlay) starts once Relay serves; it restarts by itself if it exits.
+  const studio = studioOf(services);
+  if (studio) {
+    log.info({ studio: describeStudio(studio) }, 'Studio (CTD Overlay)');
+    studio.start();
+  }
+
   let shuttingDown = false;
   const shutdown = async (signal: string) => {
     if (shuttingDown) return;
@@ -363,6 +376,8 @@ export async function main(): Promise<void> {
       process.exit(1);
     }, SHUTDOWN_FORCE_EXIT_MS);
     force.unref();
+    // The Studio stops beside the rest (SIGTERM, SIGKILL after 10 s): it never holds up a stream's end.
+    const studioStopped = studio?.stop().catch((err: unknown) => log.warn({ err }, 'stopping the Studio failed'));
     try {
       // Save browser sessions up front (storage state only, contexts stay open for end()), so a
       // slow end() cannot cost the login. browser.shutdown() saves again and closes afterwards.
@@ -375,6 +390,7 @@ export async function main(): Promise<void> {
       await services.browser.shutdown();
       await services.media.stop();
       await services.tls.stop();
+      await studioStopped;
       await app.close();
       music.close();
       reports.close();

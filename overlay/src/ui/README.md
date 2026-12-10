@@ -5,6 +5,12 @@ directory by `src/http/ui.js` (`GET /` is `index.html`, `GET /ui/<file>` everyth
 `no-store`). It talks to the platform **only** through the public API (03), signed in with the
 session cookie like any other client.
 
+It works at `/` and behind a proxy that serves the platform under a path (`SKP_BASE_PATH`, Relay
+Pro's `/studio/`): `index.html` loads its files by relative URLs, and `api.js` prefixes every API
+path with `BASE`, the page's own path (`api.url(path)` for a link). Overlay pages, the SDK and media
+(`/o/`, `/sdk/`, `/media/`) keep their root addresses: they are permanent, and such a proxy serves
+them at its root too.
+
 ## Files
 
 | File | What it is |
