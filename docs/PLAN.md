@@ -1,0 +1,110 @@
+# Relay Pro: the plan
+
+**Relay Pro** is CTD Relay and CTD Overlay as one product: one install, one address, one sign-in,
+and one connection for CTD OBS and the phone app, which get everything from it. Regular Relay and
+regular Overlay are sunset once Relay Pro has run real shows. Juan's brief, 2026-12-10:
+
+- **Simple when you don't need power, powerful when you do.** For TAKEOVER: say "these acts at
+  these times", and the rest happens. When a stream goes live, Relay Pro finds the show it
+  belongs to (go-live at 9:30, a show scheduled for 9:35: the same night) and runs it.
+- **CTD OBS connects to one server** and gets everything there: overlays, scenes, the show. OBS
+  tells it when it records or stops, with a plain webhook too.
+- **No port forwarding** for anything: OBS, the phone app, remote access.
+- **Move over from regular Relay and Overlay**: users, connections and platform API keys, and the
+  overlays with their URLs.
+- Later: CTD's own platform API keys in release builds, so people download it and sign in.
+
+It is built on the two codebases as they are, not rewritten (docs/PLAN-relay-merge.md, under
+overlay/docs, has the reasoning): Relay's TypeScript server is the front door; Overlay's
+dependency-free JavaScript runs beside it as a process Relay Pro supervises.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `relay/` | CTD Relay (TypeScript, Fastify, React): streaming, platforms, chat, the hub CTD OBS and the phone connect to. Its history comes with it. |
+| `overlay/` | CTD Overlay (plain JavaScript, no npm packages): overlays, templates, shows, the Live console. Its history comes with it. |
+| `docs/` | Relay Pro's own documents: this plan, then the guide. |
+| `.github/workflows/ci.yml` | Both halves' tests on every push and pull request. |
+
+Each half keeps its own tests, conventions and AGENTS.md. Work in one half follows that half's
+rules; the joints between them (section 1) are Relay Pro's.
+
+## Sections
+
+Each section is a module: built, micro-reviewed and tested when it is done; the whole is audited
+at the end (section 8).
+
+### 0. Foundation (done first, by the senior)
+Both trees on one branch with their history; root README, this plan, CI for both halves.
+
+### 1. One server: Relay supervises Overlay (`relay/server/src/studio/`)
+- Relay Pro starts Overlay as a child process (`node overlay/src/main.js`) on loopback, with its
+  data under `DATA_DIR/overlay` and its key under `DATA_DIR/overlay-config`; restarts it with
+  backoff; its health on Relay's status. A crash in Overlay never stops a stream.
+- Overlay's admin pages and API are reached through Relay's port under `/studio/` (proxied over
+  loopback, WebSockets and SSE included). Overlay learns a base path (`SKP_BASE_PATH=/studio`).
+- Overlay pages (`/o/…`) keep working at the addresses OBS already has (hard rule: overlay URLs
+  are permanent): Overlay's own port (4848) stays published, and `/o/` is also served through
+  Relay's port.
+- One image: Relay's Dockerfile, with Overlay copied in and the supervisor as part of Relay.
+
+### 2. One sign-in (Overlay's managed mode)
+- People sign in to Relay Pro once. Relay passes who they are to Overlay with a signed header,
+  over loopback only, with a secret it writes to a file only the two processes read. The header
+  is stripped from every request before Relay adds its own; Overlay refuses it from anywhere else.
+- Roles: Relay admin → Overlay admin (the one who set Relay Pro up is the owner), operator →
+  operator. Overlay's own sign-in is off in managed mode, except a break-glass owner sign-in
+  from the LAN. API tokens of each half keep working.
+
+### 3. One connection for CTD OBS and the phone
+- Overlay links to Relay over loopback with a token Relay issues at startup: no pairing. Relay's
+  hub then has the overlays, scenes, addresses and summary at once, as CTD OBS reads them today
+  (docs/API.md §9): the plugin needs no change to work.
+- OBS recording and streaming: Relay already takes them from the plugin (§10). Add a plain
+  webhook for anything else (an OBS script, Advanced Scene Switcher, a Stream Deck):
+  `POST /api/v1/hooks/obs/<secret>` with `{ "recording": true }` or `{ "streaming": false }`,
+  a secret per profile, made and revoked in Settings.
+- The Relay app list and the Live page show one product, not two apps.
+
+### 4. Shows that find their stream (Overlay)
+- **Acts on the overlay's own page** (issue #34): a TAKEOVER overlay takes "these acts at these
+  times"; a show is made for it behind the scenes when it has none.
+- **The nearest show**: when a Relay profile goes live, the show it belongs to is found by
+  itself: one fed by that profile, else the one whose go-live is nearest (within 90 minutes, not
+  already live, tonight's). Its go-live moves to the real one (9:30 instead of 9:35), REC starts
+  from 0:00 (as #32 does), the countdown ends, and the timeline's times stay as typed. Said on
+  Live, undone in one tap. A setting per show, on by default for new shows; off keeps today's
+  behaviour.
+
+### 5. No port forwarding
+- Remote access through an outbound tunnel the server opens itself: Cloudflare Tunnel built in
+  (`cloudflared` in the image; paste the tunnel token in Settings → Remote access, or set
+  `TUNNEL_TOKEN`). Relay Pro then uses the tunnel's address for the phone's QR code, remote
+  overlays and OBS away from home; nothing is forwarded on the router.
+- OBS on the LAN connects out to the server (it already does); OBS elsewhere uses the tunnel.
+- Without a tunnel, everything still works on the local network.
+
+### 6. Moving over from Relay and Overlay
+- `relay-pro import --relay <Relay's /data> --overlay <Overlay's /data> --overlay-config
+  <Overlay's /config>`: Relay's database and master key become Relay Pro's (users, profiles,
+  destinations, platform accounts and their API keys, API tokens); Overlay's data and key move
+  under Relay Pro's data directory as they are, so overlays, templates, shows and their URLs and
+  keys carry over. Nothing is changed in the old directories. A dry run says what it will do.
+- The TrueNAS move: a new app with the imported datasets; the old apps stopped, not deleted.
+
+### 7. CTD's own platform keys (later; design only now)
+- Release builds carry CTD's OAuth client IDs (Twitch, YouTube, Kick…) so people sign in with
+  the platform instead of making developer apps. Secrets that can't ship in a build go through
+  a small CTD sign-in service. Design first; no code until Juan has the keys.
+
+### 8. Audit
+Once sections 1–6 are in: a full review of the joints (proxy, identity header, tunnel, webhook,
+import), the hard rules of both halves, a real show on a copy of the data, and the deploy and
+rollback steps.
+
+## How the work runs
+- One branch per section off `relay-pro`, one pull request each, into `relay-pro` (not `main`).
+- Micro-review on each pull request (the diff and its tests); the section's tests and a short
+  check when its module is done; the full audit (section 8) at the end.
+- `relay-pro` moves to its own repository when Juan creates one (Needs Juan).

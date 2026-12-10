@@ -1,0 +1,73 @@
+name: CI
+
+# Relay Pro: both halves' checks. Relay's (typecheck, tests, build) under relay/, Overlay's (its
+# suite, then its media tests inside its image) under overlay/. Runs on pull requests and pushes to
+# the relay-pro branches, and by hand. Publishes nothing.
+on:
+  push:
+    branches: ["relay-pro", "relay-pro/**"]
+  pull_request:
+    branches: ["relay-pro"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  relay:
+    name: Relay (typecheck, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: relay/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - name: Check every Vitest project finds tests
+        run: |
+          for project in server web; do
+            count=$(npx vitest list --project "$project" --filesOnly | grep -c "^\[$project\]" || true)
+            echo "$project: $count test files"
+            if [ "$count" -eq 0 ]; then echo "::error::Vitest project '$project' collected no test files"; exit 1; fi
+          done
+      - run: npm test
+      - run: npm run build
+
+  overlay:
+    name: Overlay (test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: overlay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: (command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)) && ffmpeg -version | head -1
+      - run: npm test
+
+  overlay-image:
+    name: Overlay (media tests in its image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: overlay
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ctd-overlay:ci .
+      - run: docker run --rm -v "$PWD/test:/app/test:ro" --entrypoint node ctd-overlay:ci --test --test-timeout=180000 test/media.test.js
