@@ -46,6 +46,12 @@ broadcast advances with every browser closed and survives a restart mid-show.
   A reset is the operator's: a go-live it came after doesn't anchor REC again, at a restart
   either (the platform updated after the show), until `auto` is taken (from `goLiveAt`) or the
   go-live moves; the show keeps when it was reset (`recResetAt`). A go-live after a reset counts.
+- **REC follows CTD Relay** (`recFollowsRelay: true`, off by default): when the CTD Relay
+  profile that feeds the show (its members' bindings) goes from not live to `live`, REC is set
+  from 0:00 at the profile's `startedAt` (when it is from the last five minutes, else now),
+  whatever it was, and a reset is cleared. Only that change counts: a show already live when the
+  platform starts or when the setting is turned on keeps its REC, and going offline leaves REC
+  as it is. Audited as `show.rec-relay`; the show's `rev` stays (live control).
 - A show is **live** while REC runs, for **12 hours** at most: a show "on air" longer than that
   was left so. What must not happen on air waits for a live show to end, such as an automatic
   template upgrade (04 §4.13), which reloads its pages.

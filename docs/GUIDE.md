@@ -149,8 +149,11 @@ Streams that are running come first.
   until hidden** (until **Hide title card and now playing**: **hidden**), **Play The Line's
   clip** is **sent** and **Stop The Line's clip** **stopped**. A button that shows nothing with
   the overlay's settings (TAKEOVER's chips outside its event look) says so, and why.
-- **REC:** starts by itself at go-live, or by hand. A reset stays reset, a platform update after
-  the show included.
+- **REC:** starts by itself at go-live, or by hand. Or turn on **REC starts when CTD Relay goes
+  live** (the show's **Details**): REC goes back to 0:00 and runs from the moment your stream goes
+  live in CTD Relay, so a REC left from a rehearsal never shows. Set **Fed by** to the show's
+  profile, so another stream going live doesn't restart it. A reset stays reset, a platform update
+  after the show included.
 - **The overlay picker:** pick one overlay to see its preview, its OBS link, its actions,
   **Simulate** buttons, and what feeds it.
 - **Alerts:** what's on screen and what's waiting, with **Skip**, **Replay last** and **Pause**.

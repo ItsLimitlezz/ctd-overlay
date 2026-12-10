@@ -260,6 +260,11 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
       if (several.length > 1) throw new ShowError(`Several OBS feed this show (${several.join(', ')}): pick the one it follows ("followObs.source").`, 'pick-obs');
       out.followObs = f;
     }
+    // REC follows CTD Relay (rec-follow.js): reset and started when the show's Relay profile goes live.
+    if (input.recFollowsRelay !== undefined) {
+      if (typeof input.recFollowsRelay !== 'boolean') bad('"recFollowsRelay" is true (REC starts from 0:00 when CTD Relay goes live) or false.');
+      out.recFollowsRelay = input.recFollowsRelay;
+    }
     return out;
   }
 
@@ -549,6 +554,21 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     return view(saved);
   }
 
+  // CTD Relay went live for a show that follows it (rec-follow.js): REC from 0:00 at that moment,
+  // whatever it was (a REC left from a rehearsal, or one reset), as the operator's Start would.
+  // Live control: the show's edit revision (its ETag) stays.
+  function recFromRelay(ref, at, { profile } = {}) {
+    const doc = get(ref);
+    const next = { ...doc.data, recStartedAt: at };
+    delete next.recResetAt;
+    const saved = store.put('shows', doc.id, next);
+    for (const m of members(saved.data)) m.channel.setLocalState('show.recStartedAt', at);
+    arm(saved);
+    log.info('REC started: CTD Relay went live', { show: doc.id, name: doc.data.name, profile, at: new Date(at).toISOString() });
+    record('show.rec-relay', { actor: 'platform', target: doc.data.name, show: doc.id, ...(profile ? { profile } : {}) });
+    return view(store.get('shows', doc.id) || saved);
+  }
+
   function rec(ref, action) {
     const doc = get(ref);
     if (action !== 'start' && action !== 'reset') throw new ShowError('"action" must be "start" or "reset".', 'invalid');
@@ -742,6 +762,7 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     trigger,
     setSlot,
     rec,
+    recFromRelay,
     takeOverlay,
     fireOverlay,
     // An overlay's own scene outside a show: { scene, takenAt, sceneByObs? }, or undefined.
