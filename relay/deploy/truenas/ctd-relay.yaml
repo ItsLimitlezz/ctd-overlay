@@ -1,0 +1,57 @@
+# CTD Relay for TrueNAS (24.10 "Electric Eel" or newer: Docker-based apps).
+# Full guide: docs/INSTALL-TRUENAS.md
+#
+# Before installing:
+#   1. Datasets -> create  <pool>/apps/ctd-relay  and give the "apps" user (uid 568) Modify
+#      permission on it (Edit Permissions -> ACL, or set owner user/group to apps).
+#   2. In this file, replace  <pool>  with your pool name.
+# Install: Apps -> Discover Apps -> (three-dot menu) -> Install via YAML -> Name: ctd-relay ->
+#   paste this file -> Save.
+# Setup code for the first login: Apps -> Installed -> ctd-relay -> Workloads -> View Logs,
+#   look for "setupCode".
+#
+# Router: forward public TCP 443 -> NAS 30443 and public TCP 80 -> NAS 30080 (Let's Encrypt).
+#   Do NOT forward 1935, and never forward to the NAS's own 80/443 (that is the TrueNAS admin UI).
+
+services:
+  ctd-relay:
+    # latest = newest release. Pin a version (e.g. :0.2.80) to control upgrades.
+    image: ghcr.io/itslimitlezz/ctd-relay:latest
+    # TrueNAS "apps" user. Must be able to write the dataset below.
+    user: "568:568"
+    restart: unless-stopped
+    init: true
+    # Chromium (browser-driven platforms) needs more shared memory than Docker's 64 MB default.
+    shm_size: 1gb
+    # Time to end lives cleanly on every platform when the app stops.
+    stop_grace_period: 30s
+    ports:
+      # TrueNAS's own web UI uses 80/443, so the app uses 30443/30080 on the NAS.
+      - "30443:8443" # web UI (HTTPS): https://<NAS-IP>:30443 on your LAN
+      - "30080:8080" # Let's Encrypt HTTP-01 + redirect to HTTPS
+      # RTMP from OBS (LAN only, never port-forward). If 1935 is already used on the NAS ("address already
+      # in use"), use e.g. "1936:1936" here and add RTMP_PORT: "1936" under environment.
+      - "1935:1935"
+      # SRT (docs/SRT.md): low-delay ingest and pull links, UDP. Forward it on the router only if a
+      # sender or reader is outside your LAN. Remove this line (or set SRT_PORT: "0") to go without SRT.
+      - "8890:8890/udp"
+      # SRTLA (docs/SRTLA.md): bonded cellular SRT from BELABOX or Moblin, UDP. Forward it on the router for
+      # senders on cellular (that is the point of it). Needs SRT on. Remove this line (or set SRTLA_PORT: "0")
+      # to go without SRTLA.
+      - "5000:5000/udp"
+    environment:
+      # Port the router forwards to 30443 (used in links and redirects).
+      PUBLIC_PORT: "443"
+      TLS_MODE: auto
+      # Optional, uncomment as needed (see docs/INSTALL-TRUENAS.md):
+      # ACME_EMAIL: you@example.com
+      # PUBLIC_HOST: stream.example.com
+    volumes:
+      # Database, master.key (decrypts your stored keys/tokens), certificates. Back up this dataset.
+      - type: bind
+        source: /mnt/<pool>/apps/ctd-relay
+        target: /data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
