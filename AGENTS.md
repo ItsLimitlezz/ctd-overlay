@@ -9,7 +9,7 @@ no npm packages) as one product. Relay's server is the front door; Overlay runs 
 process Relay supervises. The plan and its sections: [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Working here
-- Branch off `relay-pro`, one section (docs/PLAN.md) per branch, a pull request into `relay-pro`.
+- Branch off `relay-pro` as `rp/s<n>-<what>`, one section (docs/PLAN.md) per branch, a pull request into `relay-pro`.
 - Work inside a half follows that half's AGENTS.md (Overlay: no runtime npm packages, OBS 30's
   browser; Relay: its contract files and validation rules).
 - The joints (supervisor, proxy, identity header, internal link, tunnel, webhook, import) are

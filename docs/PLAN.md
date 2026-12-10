@@ -104,7 +104,7 @@ import), the hard rules of both halves, a real show on a copy of the data, and t
 rollback steps.
 
 ## How the work runs
-- One branch per section off `relay-pro`, one pull request each, into `relay-pro` (not `main`).
+- One branch per section off `relay-pro`, named `rp/s<n>-<what>` (git refuses `relay-pro/…` beside the `relay-pro` branch), one pull request each, into `relay-pro` (not `main`).
 - Micro-review on each pull request (the diff and its tests); the section's tests and a short
   check when its module is done; the full audit (section 8) at the end.
 - `relay-pro` moves to its own repository when Juan creates one (Needs Juan).

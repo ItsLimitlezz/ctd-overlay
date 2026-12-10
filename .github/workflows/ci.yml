@@ -5,7 +5,7 @@ name: CI
 # the relay-pro branches, and by hand. Publishes nothing.
 on:
   push:
-    branches: ["relay-pro", "relay-pro/**"]
+    branches: ["relay-pro", "rp/**"]
   pull_request:
     branches: ["relay-pro"]
   workflow_dispatch:
