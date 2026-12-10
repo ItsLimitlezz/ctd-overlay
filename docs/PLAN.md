@@ -39,6 +39,9 @@ at the end (section 8).
 Both trees on one branch with their history; root README, this plan, CI for both halves.
 
 ### 1. One server: Relay supervises Overlay (`relay/server/src/studio/`)
+**Status: built, in review** (branch `rp/s1-one-server`): the supervisor, the proxy (`/studio/`,
+`/o/`, `/sdk/`, `/media/`), Overlay's `SKP_BASE_PATH`, the root `Dockerfile`. How it runs, its
+settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
 - Relay Pro starts Overlay as a child process (`node overlay/src/main.js`) on loopback, with its
   data under `DATA_DIR/overlay` and its key under `DATA_DIR/overlay-config`; restarts it with
   backoff; its health on Relay's status. A crash in Overlay never stops a stream.
