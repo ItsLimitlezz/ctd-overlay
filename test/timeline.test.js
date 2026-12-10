@@ -92,6 +92,7 @@ test('the scheduler fires each cue when its time comes, durable before visible, 
   const clock = fakeClock(T0);
   const { platform, timeline, watch, got, local, cue, entries } = await setup(t, { clock });
   const show = platform.shows.create(SHOW);
+  timeline.build(show.id, null); // hand-made cues only: nothing built from the lineup
   let statusSeen;
   let brbCue;
   watch('main-h', (env) => { if (env.type === 'show.scene.changed') statusSeen = cue(brbCue.id).status; });
@@ -563,6 +564,7 @@ test('H19: fall back: a repeated lineup time fires once, at its first occurrence
   const created = await first.api('POST', '/shows', { ...SHOW, date: '2026-10-31', lineup: [{ time: '01:30', name: 'Twice' }] });
   assert.equal(created.body.lineup[0].clockOverlap, true);
   const id = created.body.id;
+  await first.api('POST', `/shows/${id}/cues/build`, { recipe: null }); // the hand-made cue alone
   first.watch('tk');
   const cue = (await first.api('POST', `/shows/${id}/cues`, { at: '01:30', action: { type: 'overlay.action', name: 'titleCard', args: { name: 'Twice' } } })).body;
   assert.equal(cue.at, '2026-11-01T05:30:00.000Z', 'the first 01:30');
@@ -724,6 +726,7 @@ test('plans follow the show\'s zone; only its members get settings; activation c
   const clock = fakeClock(T0);
   const { platform, timeline } = await setup(t, { clock });
   const show = platform.shows.create(SHOW);
+  timeline.build(show.id, null); // hand-made cues only: nothing built from the lineup
   timeline.plans.add(show.id, { date: '2026-10-18', overlaySettings: { tk: { look: 'event' } } });
   platform.shows.update(show.id, { timezone: 'America/Vancouver' });
   assert.equal(timeline.plans.list(show.id)[0].activateAt, '2026-10-18T19:00:00.000Z', 'noon in the new zone');
@@ -764,6 +767,7 @@ test('a plan\'s settings for an overlay deleted since are shown by the slug it h
   const clock = fakeClock(T0);
   const { platform, timeline, api } = await setup(t, { clock });
   const show = platform.shows.create(SHOW);
+  timeline.build(show.id, null); // hand-made cues only: nothing built from the lineup
   const id = platform.overlays.resolve('tk').doc.id;
   timeline.plans.add(show.id, { date: '2026-10-18', overlaySettings: { tk: { look: 'event' }, 'main-h': {} } });
   assert.equal((await api('DELETE', '/overlays/tk')).status, 200);
@@ -1015,7 +1019,7 @@ test('the acts of every lineup and plan, partners too, latest night first: the n
 
 test('a plan is read, replaced whole with its If-Match, and applied by hand before its day (v0\'s "Load now"), never on air', async (t) => {
   const clock = fakeClock(T0);
-  const { platform, local } = await setup(t, { clock });
+  const { platform, timeline, local } = await setup(t, { clock });
   const call = (...args) => send(platform, ...args);
   const show = platform.shows.create({ ...SHOW, goLive: '22:00' });
   const base = `/shows/${show.id}/plans`;
@@ -1074,9 +1078,10 @@ test('a plan is read, replaced whole with its If-Match, and applied by hand befo
 
 test('a plan the show couldn\'t send to its overlays is refused as the show\'s own change is; one stored anyway is refused by hand, stays to fix, and changes nothing on its day', async (t) => {
   const clock = fakeClock(T0);
-  const { platform, local } = await setup(t, { clock });
+  const { platform, timeline, local } = await setup(t, { clock });
   const call = (...args) => send(platform, ...args);
   const show = platform.shows.create({ ...SHOW, goLive: '22:00' });
+  timeline.build(show.id, null); // hand-made cues only: nothing built from the lineup
   const base = `/shows/${show.id}/plans`;
   // 60 acts with long logo URLs: over 24 KiB as published (09 §9.1).
   const big = Array.from({ length: 60 }, (_, i) => ({ time: '23:00', name: `Act ${i + 1}`, logo: `https://cdn.example.com/${'x'.repeat(400)}/${i}.png` }));
@@ -1113,7 +1118,8 @@ test('a show saved before the first scene (on none) starts on "auto" at startup 
   for (const slug of ['tk-next', 'tk-live', 'tk-taken', 'tk-mixed']) first.platform.overlays.create({ slug, template: TAKEOVER, settings: {} });
   const id = (slug) => first.platform.overlays.resolve(slug).doc.id;
   // As the version before saved them: no scene; edited a few times.
-  const old = (name, slugs, extra = {}) => first.platform.store.put('shows', newId('show'), { ...SHOW, name, overlays: slugs.map(id), goLive: '21:30', actor: 'operator', createdAt: iso(T0 - 7 * 24 * HOUR), editRev: 3, ...extra }).id;
+  // Stopped building from the lineup (recipeOff): this is about scenes and REC at startup.
+  const old = (name, slugs, extra = {}) => first.platform.store.put('shows', newId('show'), { ...SHOW, name, overlays: slugs.map(id), goLive: '21:30', actor: 'operator', createdAt: iso(T0 - 7 * 24 * HOUR), editRev: 3, recipeOff: true, ...extra }).id;
   const tonight = old('DPRTMNT Saturday', ['tk']);
   const later = old('Later', ['tk-next'], { goLive: '23:00' });
   const live = old('On air', ['tk-live'], { recStartedAt: T0 - 30 * MIN });
@@ -1165,4 +1171,33 @@ test('a show saved before the first scene (on none) starts on "auto" at startup 
   const fourth = await setup(t, { dataRoot, clock: fakeClock(T0 + 13 * HOUR), overlays: false });
   assert.deepEqual([fourth.platform.shows.get(live).scene, fourth.platform.shows.get(live).live], ['auto', false]);
   assert.deepEqual(started(fourth.entries), [['On air', true]]);
+});
+test('a show builds its timeline from its lineup by itself: no Build to press, an act added is on it at once, stopping is remembered across a restart, and a show saved before builds after the update', async (t) => {
+  const dataRoot = tempDir(t);
+  const first = await setup(t, { dataRoot, clock: fakeClock(T0) });
+  const show = first.platform.shows.create(SHOW);
+  const acts = (id, tl = first.timeline) => [...new Set(tl.list(id).filter((c) => c.generated && c.status === 'armed' && c.action.type === 'show.slot').map((c) => c.label))];
+  assert.deepEqual(first.platform.shows.get(show.id).recipe, { titleCard: true, introOffsetMin: 5, nowPlayingEveryMin: 10, headliner: true }, 'the default recipe, without asking');
+  assert.equal(acts(show.id).length, 3, `each act's set is on the timeline: ${acts(show.id).join(', ')}`);
+  // An act added to the lineup: on the timeline as soon as the lineup is saved.
+  first.platform.shows.update(show.id, { lineup: [...LINEUP, { time: '04:00', name: 'Afters' }] });
+  assert.equal(acts(show.id).length, 4);
+  assert.ok(acts(show.id).some((l) => /Afters/.test(l)), acts(show.id).join(', '));
+  // Stopped by the operator: nothing generated is left to come, and it stays stopped.
+  first.timeline.build(show.id, null);
+  assert.equal(first.platform.shows.get(show.id).recipe, undefined);
+  assert.deepEqual(acts(show.id), []);
+  first.platform.shows.update(show.id, { lineup: LINEUP });
+  assert.deepEqual(acts(show.id), [], 'a lineup edit doesn\'t start it again');
+  // A show saved by an earlier version: no recipe, never stopped.
+  const old = first.platform.store.put('shows', newId('show'), { ...SHOW, name: 'Saved before', overlays: [], actor: 'operator', createdAt: iso(T0 - 7 * 24 * HOUR), editRev: 2 }).id;
+  await first.platform.stop();
+
+  const second = await setup(t, { dataRoot, clock: fakeClock(T0), overlays: false });
+  assert.equal(second.platform.shows.get(show.id).recipe, undefined, 'still stopped after a restart');
+  assert.deepEqual(acts(show.id, second.timeline), []);
+  assert.deepEqual(second.platform.shows.get(old).recipe, { titleCard: true, introOffsetMin: 5, nowPlayingEveryMin: 10, headliner: true });
+  // Building again by hand starts it again.
+  second.timeline.build(show.id);
+  assert.equal(acts(show.id, second.timeline).length, 3);
 });

@@ -397,7 +397,7 @@ function actionWords(a, cat, show) {
 }
 
 function recipeWords(r) {
-  if (!r) return 'Not built from the lineup.';
+  if (!r) return 'Not built from the lineup: you stopped it. Build from lineup starts it again.';
   const parts = [];
   if (r.titleCard) parts.push('a title card when each act starts');
   if (r.headliner) parts.push('the headliner intro for the headliner');

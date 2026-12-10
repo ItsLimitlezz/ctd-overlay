@@ -31,6 +31,7 @@
 import { newId } from '../ids.js';
 import { cleanFollowObs } from '../obs/mapping.js';
 import { ConflictError } from '../store/index.js';
+import { DEFAULT_RECIPE } from './recipe.js';
 import { isDate, isTime, isTimezone, resolveTime } from './time.js';
 
 export const TRIGGER_LEAD_MS = 250;
@@ -128,12 +129,15 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
 
   // The show as the API shows it: its record, its resolved times, and whether it is live.
   function view(doc) {
-    const { editRev: _, ...d } = doc.data;
+    const { editRev: _, recipeOff, ...d } = doc.data;
     return {
       id: doc.id,
       rev: editRev(doc.data),
       stateRev: doc.rev,
       ...d,
+      // The timeline builds from the lineup by itself: with the show's own recipe, else the default
+      // one, unless the operator stopped building (recipe absent then).
+      ...(d.recipe || recipeOff ? {} : { recipe: { ...DEFAULT_RECIPE } }),
       live: isLive(d),
       goLiveAt: d.goLive ? resolveTime(d.date, d.goLive, d).at : undefined,
       lineup: lineupAt(d),
@@ -382,12 +386,19 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     return { id: doc.id, name: doc.data.name };
   }
 
-  // The recipe the timeline generates cues from (09 §9.5), validated by the timeline; null clears.
+  // The recipe the timeline generates cues from (09 §9.5), validated by the timeline. null stops
+  // building from the lineup, and is remembered (recipeOff): without it, a show builds with the
+  // default recipe.
   function setRecipe(ref, recipe) {
     const doc = get(ref);
     const next = { ...doc.data };
-    if (recipe) next.recipe = recipe;
-    else delete next.recipe;
+    if (recipe) {
+      next.recipe = recipe;
+      delete next.recipeOff;
+    } else {
+      delete next.recipe;
+      next.recipeOff = true;
+    }
     const saved = store.put('shows', doc.id, next);
     notify(doc.id);
     return view(saved);
