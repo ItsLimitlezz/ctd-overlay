@@ -32,10 +32,12 @@ import { newId } from '../ids.js';
 import { cleanFollowObs } from '../obs/mapping.js';
 import { ConflictError } from '../store/index.js';
 import { DEFAULT_RECIPE } from './recipe.js';
-import { isDate, isTime, isTimezone, nightBoundary, resolveTime } from './time.js';
+import { isDate, isTime, isTimezone, nightBoundary, resolveTime, wallClock } from './time.js';
 
 export const TRIGGER_LEAD_MS = 250;
 export const LIVE_MS = 12 * 60 * 60 * 1000;
+// How long a stream found by itself can be undone in one tap (find-stream.js, 09 §9.1).
+export const UNDO_FOUND_MS = 10 * 60 * 1000;
 const NAME_CHARS = 80;
 const SLOTS = 100;
 const ARGS_BYTES = 4096;
@@ -69,6 +71,10 @@ function argsFit(args) {
   if (deep(args, 0)) return false;
   try { return Buffer.byteLength(JSON.stringify(args)) <= ARGS_BYTES; } catch { return false; }
 }
+
+// A found stream as a show answers it: without the undo record (the server's own).
+const foundView = ({ undo, ...rest }) => rest;
+const withoutUndo = ({ undo, undoUntil, ...rest }) => rest;
 
 export class ShowError extends Error {
   constructor(message, code, status = 422) {
@@ -129,12 +135,16 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
 
   // The show as the API shows it: its record, its resolved times, and whether it is live.
   function view(doc) {
-    const { editRev: _, recipeOff, ...d } = doc.data;
+    const { editRev: _, recipeOff, foundStream, ...d } = doc.data;
     return {
       id: doc.id,
       rev: editRev(doc.data),
       stateRev: doc.rev,
       ...d,
+      // A show saved before findsStream existed doesn't find its stream (it is stored at create).
+      findsStream: d.findsStream === true,
+      // What finding its stream did; how to undo it stays the server's.
+      ...(foundStream ? { foundStream: foundView(foundStream) } : {}),
       // The timeline builds from the lineup by itself: with the show's own recipe, else the default
       // one, unless the operator stopped building (recipe absent then).
       ...(d.recipe || recipeOff ? {} : { recipe: { ...DEFAULT_RECIPE } }),
@@ -265,6 +275,12 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
       if (typeof input.recFollowsRelay !== 'boolean') bad('"recFollowsRelay" is true (REC starts from 0:00 when CTD Relay goes live) or false.');
       out.recFollowsRelay = input.recFollowsRelay;
     }
+    // Finds its stream (find-stream.js): on for a new show unless sent off; stored, so a show saved
+    // before it existed (no field) stays off.
+    if (input.findsStream !== undefined) {
+      if (typeof input.findsStream !== 'boolean') bad('"findsStream" is true (when CTD Relay goes live near the go-live, the show starts) or false.');
+      out.findsStream = input.findsStream;
+    } else if (!partial) out.findsStream = true;
     return out;
   }
 
@@ -338,6 +354,12 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     const data = clean(patch || {}, { partial: true, id: doc.id });
     const next = { ...doc.data, ...data, editRev: editRev(doc.data) + 1 };
     if (next.goLive === null) delete next.goLive;
+    // A go-live or a date set by hand is the operator's: what finding the stream did can't be
+    // undone over it, and the planned go-live it kept goes.
+    if ((next.goLive ?? null) !== (doc.data.goLive ?? null) || next.date !== doc.data.date) {
+      delete next.foundStream;
+      delete next.plannedGoLive;
+    }
     next.dayBoundary = dayOf(next);
     if (next.followObs === null) delete next.followObs;
     // Who's on follows the act through a lineup edit (an act added above it moves its position),
@@ -573,6 +595,8 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     const doc = get(ref);
     if (action !== 'start' && action !== 'reset') throw new ShowError('"action" must be "start" or "reset".', 'invalid');
     const next = { ...doc.data };
+    // REC by hand after a stream was found: undoing would put back a REC from before it.
+    if (next.foundStream?.undo) next.foundStream = withoutUndo(next.foundStream);
     if (action === 'start') next.recStartedAt = now();
     else {
       delete next.recStartedAt;
@@ -582,6 +606,103 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     const saved = store.put('shows', doc.id, next);
     for (const m of members(saved.data)) m.channel.setLocalState('show.recStartedAt', saved.data.recStartedAt);
     arm(saved);
+    return view(store.get('shows', doc.id) || saved);
+  }
+
+  // ---- a stream that found its show (find-stream.js, 09 §9.1) ------------------------------
+  // CTD Relay went live and this is the show it belongs to: its go-live moves to when the stream
+  // really started (`at`, as HH:MM in its zone; the planned one kept as plannedGoLive), and REC
+  // runs from 0:00 at `at`, so the countdown ends (on "auto", the go-live has passed) and the
+  // overlays count REC from the stream's start. The lineup's times stay as typed. A go-live that,
+  // moved, would not land on `at` on the show's date, or would move an act to another day (a
+  // stream starting across the day boundary), stays as planned (goLiveKept): REC still starts.
+  // One write, then the members; undone with undoFoundStream for UNDO_FOUND_MS.
+  //   info: { profile ("<connection>/<profile>"), name ("Relay · DPRTMNT"), matchedBy ("profile",
+  //   "nearest" or "chosen"), fedByAll? (its overlays take every connection), actor? }
+  function foundStream(ref, at, info = {}) {
+    const doc = get(ref);
+    const d = doc.data;
+    const t = now();
+    const wall = wallClock(at, d.timezone).time;
+    let goLive = d.goLive;
+    let kept = false;
+    if (wall !== d.goLive) {
+      const moved = { ...d, goLive: wall, dayBoundary: nightBoundary(wall) };
+      const lands = Math.abs(resolveTime(d.date, wall, moved).at - Math.floor(at / 60000) * 60000) < 60000;
+      const before = lineupAt(d).map((s) => s.startAt);
+      const acts = lineupAt(moved).every((s, i) => s.startAt === before[i]);
+      if (lands && acts) goLive = wall;
+      else kept = true;
+    }
+    const next = { ...d, recStartedAt: at };
+    delete next.recResetAt;
+    const undo = {
+      goLive: d.goLive ?? null,
+      ...(d.plannedGoLive ? { plannedGoLive: d.plannedGoLive } : {}),
+      ...(typeof d.recStartedAt === 'number' ? { recStartedAt: d.recStartedAt } : {}),
+      ...(typeof d.recResetAt === 'number' ? { recResetAt: d.recResetAt } : {}),
+    };
+    const moved = goLive !== d.goLive;
+    if (moved) {
+      next.goLive = goLive;
+      next.dayBoundary = dayOf(next);
+      next.editRev = editRev(d) + 1;
+      // The go-live as planned: the first one, when the stream found the show before tonight.
+      const planned = d.plannedGoLive || d.goLive;
+      if (planned) next.plannedGoLive = planned;
+    }
+    next.foundStream = {
+      at,
+      ...(info.profile ? { profile: info.profile } : {}),
+      ...(info.name ? { name: info.name } : {}),
+      matchedBy: info.matchedBy || 'nearest',
+      ...(info.fedByAll ? { fedByAll: true } : {}),
+      goLive: next.goLive ?? null,
+      ...(next.plannedGoLive && moved ? { plannedGoLive: next.plannedGoLive } : {}),
+      ...(kept ? { goLiveKept: true } : {}),
+      undoUntil: t + UNDO_FOUND_MS,
+      undo,
+    };
+    checkPublishable(next);
+    const saved = store.put('shows', doc.id, next, { ifRev: doc.rev });
+    publish(saved);
+    arm(saved);
+    const words = { show: doc.id, name: d.name, profile: info.profile, at: new Date(at).toISOString(), goLive: next.goLive ?? null, ...(next.foundStream.plannedGoLive ? { plannedGoLive: next.foundStream.plannedGoLive } : {}), matchedBy: next.foundStream.matchedBy };
+    if (kept) log.warn('a show found its stream; its go-live stays as planned (moved, it would not land on the stream\'s start on the show\'s date, or would move an act to another day)', { ...words, wouldBe: wall });
+    else log.info('a show found its stream: CTD Relay went live', words);
+    record('show.found-stream', { actor: info.actor || 'platform', target: d.name, show: doc.id, ...(info.profile ? { profile: info.profile } : {}), goLive: next.goLive ?? null, ...(next.foundStream.plannedGoLive ? { plannedGoLive: next.foundStream.plannedGoLive } : {}), matchedBy: next.foundStream.matchedBy });
+    if (moved) notify(doc.id);
+    return view(store.get('shows', doc.id) || saved);
+  }
+
+  // Undo what finding the stream did, within UNDO_FOUND_MS: the go-live as planned, and REC as it
+  // was. A go-live as planned that has passed meanwhile while "auto" is on air anchors REC, as it
+  // would have had no stream found the show.
+  function undoFoundStream(ref, { actor = 'operator' } = {}) {
+    const doc = get(ref);
+    const d = doc.data;
+    const f = d.foundStream;
+    if (!f?.undo) throw new ShowError(`"${d.name}" has nothing to undo: no stream found it, or its REC or go-live was changed by hand since.`, 'nothing-to-undo', 409);
+    if (now() > f.undoUntil) throw new ShowError(`It is too late to undo: "${d.name}" found its stream more than ${UNDO_FOUND_MS / 60000} minutes ago. Change its go-live and REC by hand.`, 'too-late', 409);
+    const next = { ...d };
+    for (const k of ['foundStream', 'plannedGoLive', 'recStartedAt', 'recResetAt']) delete next[k];
+    if (f.undo.plannedGoLive) next.plannedGoLive = f.undo.plannedGoLive;
+    if (typeof f.undo.recStartedAt === 'number') next.recStartedAt = f.undo.recStartedAt;
+    if (typeof f.undo.recResetAt === 'number') next.recResetAt = f.undo.recResetAt;
+    const moved = (f.undo.goLive ?? null) !== (d.goLive ?? null);
+    if (moved) {
+      if (f.undo.goLive) next.goLive = f.undo.goLive;
+      else delete next.goLive;
+      next.dayBoundary = dayOf(next);
+      next.editRev = editRev(d) + 1;
+    }
+    checkPublishable(next);
+    const saved = store.put('shows', doc.id, next, { ifRev: doc.rev });
+    publish(saved);
+    arm(saved, { catchUp: true });
+    log.info('finding the stream undone: the go-live as planned, REC as it was', { show: doc.id, name: d.name, goLive: next.goLive ?? null, actor });
+    record('show.found-stream-undone', { actor, target: d.name, show: doc.id, goLive: next.goLive ?? null });
+    if (moved) notify(doc.id);
     return view(store.get('shows', doc.id) || saved);
   }
 
@@ -763,6 +884,8 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     setSlot,
     rec,
     recFromRelay,
+    foundStream,
+    undoFoundStream,
     takeOverlay,
     fireOverlay,
     // An overlay's own scene outside a show: { scene, takenAt, sceneByObs? }, or undefined.

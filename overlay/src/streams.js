@@ -176,5 +176,7 @@ export function createStreams({ bus, connections, store, obs }) {
     of,
     ofOverlay: (doc) => of(bindingOf(doc)),
     ofShow: (show) => of(bindingOfShow(show)),
+    // What feeds a show: "all", or the connection ids and "<connection>/<profile>" its members name.
+    bindingOfShow,
   };
 }
