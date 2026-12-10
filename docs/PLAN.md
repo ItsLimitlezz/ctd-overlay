@@ -96,7 +96,8 @@ Both trees on one branch with their history; root README, this plan, CI for both
 ### 7. CTD's own platform keys (later; design only now)
 - Release builds carry CTD's OAuth client IDs (Twitch, YouTube, Kick…) so people sign in with
   the platform instead of making developer apps. Secrets that can't ship in a build go through
-  a small CTD sign-in service. Design first; no code until Juan has the keys.
+  a small CTD sign-in service. Design first; no code until Juan has the keys. **Design:
+  [relay-pro/PLATFORM-KEYS.md](relay-pro/PLATFORM-KEYS.md).**
 
 ### 8. Audit
 Once sections 1–6 are in: a full review of the joints (proxy, identity header, tunnel, webhook,
