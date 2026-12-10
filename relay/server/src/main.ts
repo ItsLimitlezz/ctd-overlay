@@ -44,6 +44,7 @@ import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import type { AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { createTlsManager } from './tls/tls-manager.js';
+import { startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   publicBaseUrl: '',
@@ -344,6 +345,13 @@ export async function main(): Promise<void> {
   // LAN clients get /api/v1, /dock and /overlay over plain HTTP on HTTP_PORT (TLS modes only).
   services.tls.setLanHandler?.(createLanHandler(app));
 
+  // Relay Pro §3: the built-in Overlay's link (token file + loopback-only /api/v1; studio/internal-link.ts).
+  // Before the supervisor starts Overlay (it reads internalLinkEnv()). A failure never stops Relay.
+  const internalLink = await startInternalLink(services, app).catch((err: unknown) => {
+    log.error({ error: errorMessage(err) }, 'internal link for Relay Pro Studio could not start');
+    return null;
+  });
+
   await services.tls.start((material) => {
     if (tlsMaterial) {
       (app.server as https.Server).setSecureContext({ key: material.key, cert: material.cert });
@@ -375,6 +383,7 @@ export async function main(): Promise<void> {
       await services.browser.shutdown();
       await services.media.stop();
       await services.tls.stop();
+      await internalLink?.close(); // Relay Pro §3
       await app.close();
       music.close();
       reports.close();

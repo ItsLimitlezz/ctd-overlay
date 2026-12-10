@@ -13,6 +13,7 @@ import { createHasher } from './auth/passwords.js';
 import { authRoutes, createGuard } from './auth/routes.js';
 import { createBus } from './bus/index.js';
 import { createConnectorHost } from './connectors/host.js';
+import { createBuiltinRelay } from './connectors/builtin-relay.js';
 import { BUILTIN, createConnectorRegistry } from './connectors/registry.js';
 import { connectorRoutes } from './connectors/routes.js';
 import { createCrashLog } from './crashlog.js';
@@ -288,7 +289,12 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   // with CTD Relay's hub (06 §6.11).
   shared = shareBase(config, { scheme, port: address.port });
   connectors.setShareBase(() => shared);
+  // Relay Pro §3: inside Relay Pro, the built-in CTD Relay connection (no pairing), made or brought
+  // up to date before the connections start (connectors/builtin-relay.js).
+  const builtinRelay = config.relayInternal ? createBuiltinRelay({ host: connectors, link: config.relayInternal, bus, log: log.child('connectors') }) : null;
+  if (builtinRelay) await builtinRelay.ensure().catch((err) => log.error('the built-in CTD Relay connection could not be made', { err: err.message }));
   connectors.start().catch((err) => log.error('connections could not start', { err }));
+  builtinRelay?.watch();
 
   let stopped = false;
   return {
@@ -322,6 +328,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       shows.stop();
       // A template check in progress is abandoned before the store closes.
       await sources.stop();
+      builtinRelay?.stop();
       // Connections stop (their memory saved) before the bus and the store close.
       await connectors.stop();
       // Conversions are stopped, and what they leave is cleared before the store closes.

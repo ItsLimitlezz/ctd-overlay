@@ -2486,11 +2486,97 @@ or hardware encoder may embed one; then it is the most precise way to line feeds
      feed's delay changes (`transitMs` rising and staying up, a reconnect resetting `streamTimeMs`),
      not the camera-to-camera difference of senders it can't see.
 
+## 20. OBS webhook and the Relay Pro internal link (v1.20)
+
+Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md` §3) adds two
+things to this API. Nothing existing changes.
+
+### 20.1 `POST /api/v1/hooks/obs/{secret}` — no token
+
+For anything that isn't the CTD OBS plugin (an OBS script, Advanced Scene Switcher, a Stream Deck
+button) to say OBS started or stopped **recording** or **streaming**, or switched **scenes**. The
+plugin keeps using §10.
+
+```http
+POST /api/v1/hooks/obs/q3F8…43 characters…
+Content-Type: application/json
+
+{ "recording": true }
+```
+
+| Field | Rules |
+|---|---|
+| `recording` | `true` / `false`: OBS's recording output started / stopped |
+| `streaming` | `true` / `false`: the canvas's stream output started / stopped |
+| `scene` | the canvas's program scene now (1 to 200 characters, no control characters) |
+| `canvas` | `"landscape"` (default) or `"vertical"`: which canvas `streaming` and `scene` are about |
+
+At least one of `recording`, `streaming` and `scene`, in any mix (`{ "streaming": false, "canvas":
+"vertical" }`, `{ "scene": "BRB", "recording": true }`); any other field is refused. JSON, as
+`application/json` or `text/plain` (for tools that can't set a Content-Type), at most 4 KB.
+
+- **The secret is the credential.** One per profile: an admin makes it in **Settings → OBS → OBS
+  webhook** (copy the URL; the HTTPS one, or the LAN plain-HTTP one from §1), replaces it (the old
+  URL stops at once) or revokes it. 32 random bytes, base64url (43 characters), stored encrypted.
+  Treat the URL like a stream key: whoever has it can say OBS is recording for that profile.
+- **Answers:** `202 { "accepted": <events>, "changed": <events that changed something> }`. A wrong,
+  malformed, replaced or revoked secret is **`404 not_found`**, the same answer as an unknown path
+  (never 401: nothing tells which secrets exist). A bad body is `400 invalid` (only once the secret
+  is known), a body over 4 KB `413`. A secret longer than 100 characters is refused by the router
+  (`414`), whatever it is.
+- **Limits:** 60 calls a minute per address (wrong secrets included), 120 a minute per profile:
+  `429 rate_limited` with `Retry-After`.
+- **What it becomes:** the same events the plugin sends (§10), from the app id **`obs-webhook`**:
+  `recording` → `obs.output` `{ output: "record", state: "live" | "stopped" }`; `streaming` →
+  `obs.output` `{ output: "main" | "vertical", canvas, state }`; `scene` → `obs.scene` `{ canvas,
+  scene, atMs, previous? }` (`previous` when it changed from what the webhook said last). Each also
+  carries `via: "webhook"`. They go into the profile's OBS state (`GET /profiles/{id}/obs` lists
+  `obs-webhook` with `online: true` and `webhook: true`: it has no heartbeat, what it said last
+  stands) and onto `/events` (`status:read`) like the plugin's; only changes are re-emitted. CTD
+  Overlay's connection turns them into `obs.recording` / `obs.streaming` / `obs.scene` as for the
+  plugin. A clean `streaming: false` counts as a stop on purpose for the feed alerts (§17).
+- Revoking the webhook forgets what it said (it leaves `GET /profiles/{id}/obs`); deleting a profile
+  deletes its secret. Making, replacing and revoking are audited (`obs_webhook.create`,
+  `obs_webhook.replace`, `obs_webhook.revoke`), never with the secret.
+- Admin routes (web UI session, CSRF-checked): `GET /api/obs-webhooks` → `{ items: [{ profileId,
+  profileName, url, lanUrl, createdAt, createdBy }] }`; `POST /api/obs-webhooks { profileId }` → the
+  item (made or replaced); `DELETE /api/obs-webhooks/{profileId}` → `{}` (`404` when it has none).
+
+### 20.2 The internal link (Relay Pro Studio)
+
+In Relay Pro, Relay starts its built-in Overlay itself and links it with no pairing:
+
+- At startup Relay issues (or reuses) the API token **"Relay Pro Studio (built in)"**: every
+  profile, scopes `status:read`, `chat:read`, `apps:read`, `apps:write` (what pairing gives CTD
+  Overlay; OBS state is `status:read`). It is in Settings → API marked *built in*, without Revoke
+  (`DELETE /api/tokens/{id}` answers `409 builtin_token`), and the hub never supersedes it (§9.3).
+  Its secret is written to `$DATA_DIR/overlay-config/relay-internal.token` (mode 0600). A token
+  whose file is gone, or whose row was deleted, is replaced at the next start; to rotate it, delete
+  the file and restart.
+- Relay serves `/api/v1` (only) on a **loopback-only plain-HTTP listener**, `127.0.0.1` on
+  `RELAY_INTERNAL_PORT` (default: a free port each start), whatever `TLS_MODE`, `LAN_HTTP` and
+  `HTTP_PORT` say. Every request still needs its token; it grants nothing a loopback peer doesn't
+  already get on `HTTP_PORT`.
+- Overlay is started with `SKP_RELAY_INTERNAL_URL` (`http://127.0.0.1:<port>/api/v1`) and
+  `SKP_RELAY_INTERNAL_TOKEN_FILE`, and keeps one connection, **"CTD Relay (built in)"**, following
+  every profile; it registers as `ctd-overlay` (§9.2) and sends its summary (§9.5) like a paired
+  Overlay, so CTD OBS needs no change. It re-reads the file when Relay answers 401.
+
 ## Changelog
 
 `apiVersion` stays `1`: every change below is additive, so clients written for an earlier v1
 keep working (ignore event types and fields you don't know). `GET /api/v1/openapi.json` reports
 the revision in `info.version`.
+
+### v1.20
+
+- **OBS webhook (§20.1, additive):** `POST /hooks/obs/{secret}` (no token; the secret per profile is
+  the credential, made in Settings → OBS): `{ recording, streaming, scene, canvas }` become the same
+  `obs.output` / `obs.scene` events as the plugin's, from app id `obs-webhook`.
+  `GET /profiles/{id}/obs` lists it with `online: true, webhook: true`. Nothing existing changes.
+- **Relay Pro internal link (§20.2):** the built-in "Relay Pro Studio (built in)" token can't be
+  revoked in Settings → API (`409 builtin_token`) and is never superseded; a loopback-only listener
+  serves `/api/v1` to the built-in Overlay. Nothing changes for other apps.
 
 ### v1.19
 

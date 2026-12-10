@@ -10,6 +10,7 @@ import { ALERT_COUNT_UNITS, ALERT_KINDS, API_ROLES, EVENT_TYPES, ISSUE_SEVERITIE
 import { CLAIMS_PER_MINUTE_PER_IP, MESSAGE_DATA_MAX_BYTES, MESSAGE_TYPE_RE, MESSAGES_PER_MINUTE, PAIRINGS_PER_MINUTE_PER_IP, SCOPE_UPGRADES_PER_MINUTE_PER_TOKEN } from './v1-hub.js';
 import { MAX_PENDING_SCOPE_UPGRADES, SCOPE_UPGRADE_APP_NAME_MAX, SCOPE_UPGRADE_REASON_MAX, SCOPE_UPGRADE_TTL_MS } from './scope-upgrade.js';
 import { OBS_BODY_LIMIT, OBS_DATA_MAX_BYTES, OBS_EVENT_TYPES, OBS_MAX_EVENTS, OBS_POSTS_PER_MINUTE } from './obs.js';
+import { OBS_WEBHOOK_APP_ID, OBS_WEBHOOK_BODY_LIMIT, OBS_WEBHOOK_PER_MINUTE_PER_ADDRESS, OBS_WEBHOOK_PER_MINUTE_PER_PROFILE, OBS_WEBHOOK_SCENE_MAX } from './obs-webhook.js';
 import { PREVIEW_MAX_AGE_MS } from './previews.js';
 import { DEFAULT_LIVE_MAX_VIEWERS, VIEWER_IDLE_MS } from '../media/live-preview.js';
 import { CONNECT_OFFER_TTL_MS, DEVICE_NAME_MAX, MOBILE_SCOPES } from './connect.js';
@@ -19,7 +20,7 @@ import { reportPaths, reportSchemas } from './openapi-reports.js';
 import { showPaths, showSchemas } from './openapi-show.js';
 
 /** Minor revision of the v1 contract (additive changes only; see the changelog in docs/API.md). */
-export const API_REVISION = '1.19';
+export const API_REVISION = '1.20';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const nullable = (schema: object) => ({ oneOf: [schema, { type: 'null' }] });
@@ -556,6 +557,30 @@ export function openApiDocument(version: string): Record<string, unknown> {
             ...errors,
             ...profileErrors,
             '404': problemResponse('No app registered under this id (`not_found`): register it first; or no such profile (`unknown_profile`)'),
+          },
+        },
+      },
+      '/hooks/obs/{secret}': {
+        post: {
+          summary: 'OBS webhook: recording, streaming, scene (v1.20, Relay Pro)',
+          operationId: 'postObsWebhook',
+          tags: ['apps'],
+          security: [],
+          description: `No token: the secret in the path is the credential (one per profile, made and revoked by an admin in Settings → OBS). For anything that isn't the CTD OBS plugin (an OBS script, Advanced Scene Switcher, a Stream Deck). Body (JSON; \`Content-Type: application/json\`, or text/plain) with at least one of \`recording\`, \`streaming\` (booleans) and \`scene\` (≤ ${OBS_WEBHOOK_SCENE_MAX} characters), plus \`canvas\` (\`landscape\` default, or \`vertical\`) for streaming and scene; other fields are refused. Body ≤ ${OBS_WEBHOOK_BODY_LIMIT / 1024} KB; ${OBS_WEBHOOK_PER_MINUTE_PER_ADDRESS} calls/minute per address, ${OBS_WEBHOOK_PER_MINUTE_PER_PROFILE} per profile. Becomes the same events as the plugin's (\`obs.output\` record / main / vertical, \`obs.scene\`) from app id \`${OBS_WEBHOOK_APP_ID}\`, on /events (status:read) and in GET /profiles/{id}/obs. An unknown or revoked secret is 404, like an unknown path.`,
+          parameters: [{ name: 'secret', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: json({
+              type: 'object',
+              additionalProperties: false,
+              properties: { recording: bool, streaming: bool, scene: { type: 'string', maxLength: OBS_WEBHOOK_SCENE_MAX }, canvas: { type: 'string', enum: ['landscape', 'vertical'] } },
+            }),
+          },
+          responses: {
+            '202': { description: 'Taken', content: json({ type: 'object', properties: { accepted: int, changed: int } }) },
+            '400': problemResponse('Bad body (`invalid`)'),
+            '404': problemResponse('Unknown or revoked secret (`not_found`)'),
+            '429': { ...problemResponse('Over the limit (`rate_limited`)'), headers: { 'Retry-After': { schema: int, description: 'Seconds to wait' } } },
           },
         },
       },

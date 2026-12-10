@@ -17,6 +17,7 @@ import type { AppServices } from '../../services.js';
 import { lanClientPolicy } from '../../tls/http-listener.js';
 import { audit, requireAdmin, sendError, type RouteOptions } from '../guards.js';
 import { MAX_PROFILE_ID } from '../validation.js';
+import { builtinTokenId } from '../../studio/internal-link.js';
 
 export const MAX_API_TOKENS = 100;
 export const TOKEN_NAME_MAX = 60;
@@ -96,6 +97,11 @@ function inContainer(): boolean {
   return containerCache;
 }
 
+/** How apps reach the external API from where this request came (Settings → API; the OBS webhook's URLs). */
+export function apiAccess(services: AppServices, req: FastifyRequest) {
+  return access(services, req);
+}
+
 function access(services: AppServices, req: FastifyRequest) {
   const { config } = services;
   return accessInfo({
@@ -121,7 +127,10 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
 
   app.get('/api/tokens', { preHandler: requireAdmin }, async (req, reply): Promise<ApiTokensResponse> => {
     reply.header('cache-control', 'no-store');
-    return { tokens: repos.apiTokens.list(), access: access(services, req) };
+    // Relay Pro §3: the built-in Studio token is marked (no Revoke in the UI).
+    const builtin = builtinTokenId(repos.settings);
+    const tokens = repos.apiTokens.list().map((t) => (t.id === builtin ? { ...t, builtIn: true } : t));
+    return { tokens, access: access(services, req) };
   });
 
   app.post('/api/tokens', { preHandler: requireAdmin }, async (req, reply) => {
@@ -226,6 +235,11 @@ const tokenRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) 
     if (!parsed.success) return sendError(reply, 400, 'Invalid token id', 'invalid');
     const token = repos.apiTokens.list().find((t) => t.id === parsed.data.id);
     if (!token) return sendError(reply, 404, 'Token not found', 'not_found');
+    // Relay Pro §3: the built-in Studio token links Relay to its own Overlay; revoking it would cut
+    // the overlays off from CTD OBS. To rotate it: delete DATA_DIR/overlay-config/relay-internal.token and restart.
+    if (token.id === builtinTokenId(repos.settings)) {
+      return sendError(reply, 409, 'This token links Relay Pro Studio (the built-in overlays) to Relay, so it can\'t be revoked. To replace it, delete the token file and restart Relay Pro.', 'builtin_token');
+    }
     // Requests with it fail from now on; its open event streams close at their next heartbeat (≤ 15 s).
     repos.apiTokens.delete(token.id);
     // Phones controlling OBS with it are cut off now, not at the next check.

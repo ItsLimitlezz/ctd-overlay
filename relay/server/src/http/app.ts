@@ -40,6 +40,7 @@ import settingsRoutes from './routes/settings.js';
 import setupRoutes from './routes/setup.js';
 import systemRoutes from './routes/system.js';
 import tokenRoutes from './routes/tokens.js';
+import obsWebhookRoutes from './routes/obs-webhooks.js'; // Relay Pro §3
 import userRoutes from './routes/users.js';
 import wsRoutes from './routes/ws.js';
 
@@ -133,6 +134,7 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(browserRoutes, opts);
   await app.register(wsRoutes, opts);
   await app.register(tokenRoutes, opts);
+  await app.register(obsWebhookRoutes, opts); // Relay Pro §3: Settings → OBS → OBS webhook
   await app.register(assetRoutes, opts);
   // The hub's admin side: pending app pairings + connected apps (Settings → API).
   await app.register(pairingRoutes, opts);
