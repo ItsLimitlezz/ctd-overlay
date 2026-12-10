@@ -18,6 +18,7 @@ import { mediaApiRoutes } from '../src/media/api.js';
 import { overlayApiRoutes } from '../src/overlays/api.js';
 import { simulateRoutes } from '../src/overlays/simulate.js';
 import { alertRoutes } from '../src/alerts/routes.js';
+import { createFindStream } from '../src/shows/find-stream.js';
 import { showRoutes } from '../src/shows/routes.js';
 import { templateRoutes } from '../src/templates/api.js';
 import { githubRoutes } from '../src/templates/github.js';
@@ -77,7 +78,7 @@ const fits = (range, type) => {
 function declarations() {
   const api = createApi({ guard: () => undefined, hosts: () => [], store: {}, log: {} });
   authRoutes({ api, auth: {}, audit: {} });
-  showRoutes({ api, shows: {}, timeline: {} });
+  showRoutes({ api, shows: {}, timeline: {}, findStream: {} });
   simulateRoutes({ api, overlays: {}, bus: {}, log: {} });
   alertRoutes({ api, alerts: {}, overlays: {}, shows: {} });
   overlayApiRoutes({ api, overlays: {}, templates: {}, shows: {}, audit: {}, base: () => '' });
@@ -300,6 +301,23 @@ test('a tour of every route: each success it answers, the type it answers in, th
   await call('GET', `/shows/Night/plans/${plan.id}`);
   await call('PUT', `/shows/Night/plans/${plan.id}`, { body: { date: '2026-10-24', goLive: '21:30', lineup: [{ time: '22:00', name: 'Guest' }] } });
   await call('GET', '/acts');
+  // A stream that found the show (find-stream.js), undone; streams near two shows equally, one
+  // dismissed, one picked (CTD Relay stubbed, as find-stream.test.js has it).
+  platform.shows.foundStream('Night', clock.now(), { profile: 'con_1/dprtmnt', name: 'Relay · DPRTMNT' });
+  await call('POST', '/shows/Night/found-stream/undo', { body: {} });
+  for (const [name, goLive] of [['Early', '13:30'], ['Late', '14:30']]) platform.shows.create({ name, overlays: [], date: '2026-10-17', timezone: 'America/Toronto', goLive });
+  const relay = { status: 'offline' };
+  const profiles = () => [{ connection: 'con_1', profile: 'dprtmnt', name: 'DPRTMNT', status: relay.status }];
+  const streams = { of: () => ({ connections: [{ id: 'con_1', name: 'Relay' }], profiles: profiles() }), bindingOfShow: () => 'all', ofShow: () => ({ profiles: profiles() }) };
+  const finder = createFindStream({ shows: platform.shows, streams, now: clock.now, timers: { setInterval: () => undefined, clearInterval: () => {} }, log: memoryLogger().log });
+  for (const k of ['pending', 'use', 'dismiss']) platform.findStream[k] = finder[k];
+  const near = () => { relay.status = 'offline'; finder.look(); relay.status = 'live'; finder.look(); };
+  near();
+  const [dismissed] = (await call('GET', '/stream-matches')).body.items;
+  await call('DELETE', `/stream-matches/${dismissed.id}`);
+  near();
+  const [picked] = finder.pending();
+  await call('POST', `/stream-matches/${picked.id}/use`, { body: { show: 'Late' } });
   await call('POST', '/shows/Night/rec', { body: { action: 'reset' } }); // a plan never changes a live show
   await call('POST', `/shows/Night/plans/${plan.id}/apply`, { body: {} });
   await call('DELETE', `/shows/Night/plans/${plan.id}`);

@@ -36,6 +36,7 @@ import { createShows } from './shows/registry.js';
 import { createTimeline } from './shows/timeline.js';
 import { showRoutes } from './shows/routes.js';
 import { createRecFollow } from './shows/rec-follow.js';
+import { createFindStream } from './shows/find-stream.js';
 import { createStreams } from './streams.js';
 import { migrate } from './store/migrate.js';
 import { migrations } from './store/migrations.js';
@@ -219,6 +220,11 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   const api = createApi({ guard, hosts, store, log: log.child('api'), now: clock.now, ...(rateLimit ? { perMinute: rateLimit } : {}) });
   // Each show's and overlay's stream status (what feeds it, whether it is on air), worked out on read.
   const streams = createStreams({ bus, connections: connectors, store, obs: data.obs });
+  // Shows that find their stream: when a CTD Relay profile goes live, the show it belongs to starts
+  // (find-stream.js); then REC follows CTD Relay for the shows that ask (rec-follow.js), skipping
+  // those that look started. Looked at every 2 s once the platform listens (start(), below).
+  const recFollow = createRecFollow({ shows, streams, now: clock.now, log: log.child('shows'), timers: { setInterval: () => undefined, clearInterval: () => {} } });
+  const findStream = createFindStream({ shows, streams, now: clock.now, log: log.child('shows'), after: (acted) => recFollow.look({ skip: acted }) });
   const server = createHttpServer({
     log: log.child('http'),
     crash,
@@ -231,7 +237,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       ...mediaRoutes({ media }),
       // The API (03): every route on its conventions (http/api.js).
       ...authRoutes({ api, auth, audit }),
-      ...showRoutes({ api, shows, timeline, streams }),
+      ...showRoutes({ api, shows, timeline, streams, findStream }),
       ...simulateRoutes({ api, overlays, bus, log: log.child('simulate'), holdMs: simulateHoldMs }),
       ...alertRoutes({ api, alerts: data.alerts, overlays, shows }),
       // An overlay's URL is the public URL's, else the one the request came to (the guard checked
@@ -268,9 +274,9 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   const bound = address.address === '0.0.0.0' ? '127.0.0.1' : address.address === '::' ? '::1' : address.address;
   const host = bound.includes(':') ? `[${bound}]` : bound;
   const scheme = tls ? 'https' : 'http';
-  // REC follows CTD Relay: a show that asks for it starts REC from 0:00 when its profile goes live.
-  // Once listening: a platform that can't start leaves no timer on a closed store.
-  const recFollow = createRecFollow({ shows, streams, now: clock.now, log: log.child('shows') });
+  // Shows finding their stream, and REC following CTD Relay. Once listening: a platform that can't
+  // start leaves no timer on a closed store.
+  findStream.start();
   log.info('listening', { url: `${scheme}://${host}:${address.port}/`, exposure: config.exposure, ...(config.publicUrl ? { publicUrl: config.publicUrl } : {}), store: store.kind, schemaVersion: store.schemaVersion });
 
   // Whether phone video can be converted, in the log from the start (not only at the first upload).
@@ -309,6 +315,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
     github,
     alerts: data.alerts,
     recFollow,
+    findStream,
     crash,
     server,
     port: address.port,
@@ -318,7 +325,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       stopped = true;
       await close(server);
       auth.stop();
-      recFollow.stop();
+      findStream.stop();
       // Nothing fires while the rest shuts down (a conversion can take seconds to stop).
       timeline.stop();
       shows.stop();

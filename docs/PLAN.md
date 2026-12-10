@@ -79,6 +79,12 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   from 0:00 (as #32 does), the countdown ends, and the timeline's times stay as typed. Said on
   Live, undone in one tap. A setting per show, on by default for new shows; off keeps today's
   behaviour.
+- **Status: built** (branch `rp/s4-shows-find-stream`): Acts tonight on a TAKEOVER overlay's page
+  (`overlay/src/ui/acts-tonight.js`); the nearest show (`overlay/src/shows/find-stream.js`, the
+  rule in `overlay/docs/standard/09-timeline.md` §9.1), `findsStream` on POST/PATCH /shows and
+  `--finds-stream`; Live's line with Undo and "Use this show" for two shows as near
+  (`overlay/src/ui/found-stream.js`). Guide: `overlay/docs/GUIDE.md` §4 and §6,
+  `overlay/docs/RUNNING.md`. Waiting for review.
 
 ### 5. No port forwarding
 - Remote access through an outbound tunnel the server opens itself: Cloudflare Tunnel built in

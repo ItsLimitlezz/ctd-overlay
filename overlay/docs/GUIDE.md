@@ -82,7 +82,13 @@ Three apps work together. You stream through **CTD Relay**, **CTD Overlay** draw
 3. **Choose what feeds each overlay.** On the overlay's **Settings → Fed by**, choose **Only these**
    and tick the profile (*Relay · Miami or Bust*). The overlay now shows only that profile's chat,
    alerts and viewers.
-4. **Group them into a show.** On a TAKEOVER overlay's page, **Make a show from this overlay**
+4. **Say tonight's acts.** The simple way: on a TAKEOVER overlay's page, **Acts tonight** takes
+   each act's time and name, with the date and the go-live on one line. **Save acts and make the
+   show** makes the show behind the scenes (named after the template, tonight, with its vertical
+   twin), so the overlay shows who's on. In a show already, it edits that show's acts; **More: the
+   show's page** has the rest (B2B, logos, headliner, the timeline).
+
+   For more, group them into a show yourself. On a TAKEOVER overlay's page, **Make a show from this overlay**
    (or **Shows → New show**, with any overlays): the date, the time zone and when it goes live,
    with its vertical twin ticked. Then the show's **Lineup**, each act with its set time. Set
    times, the countdown, who's on, REC and title cards live on the show, so an overlay in no show
@@ -126,6 +132,21 @@ For a show where every overlay should come from the same profile, set **Fed by**
 overlays at once from the show's **Details** page.
 
 ## 6. Show night
+
+### Going live: the show finds its stream
+
+Go live in CTD Relay, and the show finds its stream by itself. Say the show goes live at 9:35 PM
+and the stream starts at 9:30 PM: they're near, so they're the same night. The show's go-live
+moves to 9:30 PM, REC starts from 0:00, and the countdown ends. The set times stay as you typed
+them. **Live** says *Went live at 9:30 PM (planned 9:35 PM) — matched to Relay · DPRTMNT*, with
+**Undo** for 10 minutes (the go-live as planned, REC as it was).
+
+- **Which show:** one whose overlays are fed by exactly that profile (Fed by: *Relay · DPRTMNT*)
+  tonight; else the one whose go-live is nearest, within 90 minutes either side, not live yet.
+  Set **Fed by** to the show's profile to make it certain.
+- **Two shows as near:** neither starts. Live asks which, with **Use this show** for each.
+- **Off for a show:** untick **Find its stream** in the show's **Details**. It is on for new
+  shows; a show made before this version has it off until you turn it on.
 
 ### The Live page
 
