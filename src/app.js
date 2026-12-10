@@ -34,6 +34,7 @@ import { createSecrets, loadMasterKey, SecretsError } from './secrets.js';
 import { createShows } from './shows/registry.js';
 import { createTimeline } from './shows/timeline.js';
 import { showRoutes } from './shows/routes.js';
+import { createRecFollow } from './shows/rec-follow.js';
 import { createStreams } from './streams.js';
 import { migrate } from './store/migrate.js';
 import { migrations } from './store/migrations.js';
@@ -265,6 +266,9 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   const bound = address.address === '0.0.0.0' ? '127.0.0.1' : address.address === '::' ? '::1' : address.address;
   const host = bound.includes(':') ? `[${bound}]` : bound;
   const scheme = tls ? 'https' : 'http';
+  // REC follows CTD Relay: a show that asks for it starts REC from 0:00 when its profile goes live.
+  // Once listening: a platform that can't start leaves no timer on a closed store.
+  const recFollow = createRecFollow({ shows, streams, now: clock.now, log: log.child('shows') });
   log.info('listening', { url: `${scheme}://${host}:${address.port}/`, exposure: config.exposure, ...(config.publicUrl ? { publicUrl: config.publicUrl } : {}), store: store.kind, schemaVersion: store.schemaVersion });
 
   // Whether phone video can be converted, in the log from the start (not only at the first upload).
@@ -302,6 +306,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
     connectors,
     github,
     alerts: data.alerts,
+    recFollow,
     crash,
     server,
     port: address.port,
@@ -311,6 +316,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       stopped = true;
       await close(server);
       auth.stop();
+      recFollow.stop();
       // Nothing fires while the rest shuts down (a conversion can take seconds to stop).
       timeline.stop();
       shows.stop();

@@ -578,3 +578,21 @@ test('a show made before, its lineup typed and no overlays yet, is where the ove
   assert.equal(await sideways(page), false);
   assert.deepEqual(problems(page), []);
 });
+
+test('Details: "REC starts when CTD Relay goes live" is saved with the show, and shown as saved', opts, async (t) => {
+  const platform = await start(t);
+  const call = await owner(platform);
+  platform.overlays.create({ slug: 'tk', template: TAKEOVER, settings: {} });
+  const made = await call('POST', '/shows', { name: 'Night', overlays: ['tk'], date: '2026-12-05', timezone: ZONE, goLive: '21:30' });
+  const id = made.body.id;
+  const page = await openSignedIn(t, platform, `/shows/${id}?tab=details`);
+  const box = '[...document.querySelectorAll("[data-view] label.btn")].find((l) => l.textContent.includes("REC starts when CTD Relay goes live"))?.querySelector("input")';
+  await page.waitFor(`${box} && !${box}.checked`, 10000);
+  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /Set Fed by to this show's profile/);
+  await page.eval(`${box}.click()`);
+  await click(page, '[data-view] button', 'Save details');
+  await page.waitFor('[...document.querySelectorAll(".toast span")].some((s) => s.textContent === "Saved the show\'s REC setting.")', 10000);
+  assert.equal((await call('GET', `/shows/${id}`)).body.recFollowsRelay, true);
+  await page.waitFor(`${box}?.checked === true`, 10000);
+  assert.deepEqual(page.problems.filter((p) => !p.startsWith('network:')), []);
+});

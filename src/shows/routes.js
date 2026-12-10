@@ -3,7 +3,7 @@
 // as ISO 8601 (epoch ms is for live envelopes only, 03 §3.1).
 //
 //   GET    /api/v1/shows                           every show, paged
-//   POST   /api/v1/shows                           { name, overlays, date, timezone, dayBoundary?, goLive?, lineup?, followObs? }
+//   POST   /api/v1/shows                           { name, overlays, date, timezone, dayBoundary?, goLive?, lineup?, followObs?, recFollowsRelay? }
 //   GET    /api/v1/shows/:ref                      by id or name
 //   PATCH  /api/v1/shows/:ref                      any of the above (If-Match)
 //   DELETE /api/v1/shows/:ref
@@ -42,7 +42,7 @@ import { actKey } from './timeline.js';
 const READ = 'timeline:read';
 const WRITE = 'timeline:write';
 const CONTROL = 'overlays:control';
-const SHOW_FIELDS = ['name', 'overlays', 'date', 'timezone', 'dayBoundary', 'goLive', 'lineup', 'followObs'];
+const SHOW_FIELDS = ['name', 'overlays', 'date', 'timezone', 'dayBoundary', 'goLive', 'lineup', 'followObs', 'recFollowsRelay'];
 const PLAN_BODY = { fields: ['date', 'lineup', 'goLive', 'dayBoundary', 'overlaySettings'] };
 const SHOW_BODY = { fields: SHOW_FIELDS, nested: { followObs: FOLLOW_OBS_FIELDS } };
 const iso = (ms) => (typeof ms === 'number' ? new Date(ms).toISOString() : ms);

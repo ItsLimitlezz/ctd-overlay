@@ -383,7 +383,9 @@ Open **Live** → the show's card → **Open**. On a phone, it all works one-han
     there only with its lower third on). In the TAKEOVER look Live says so under the buttons, and
     a press says **sent, but it shows nothing**, with why.
 - **Timeline:** the next cue with its countdown, **Trigger now** and **Skip**; **All cues** below.
-- **REC:** **Start REC** by hand; **REC options** restarts or resets it. A reset stays: updating
+- **REC:** **Start REC** by hand; **REC options** restarts or resets it. With **REC starts when
+  CTD Relay goes live** ticked in the show's **Details**, it starts from 0:00 by itself when the
+  show's profile goes live in CTD Relay (set **Fed by** to that profile). A reset stays: updating
   the platform after the show doesn't start REC again from go-live. A show on **Auto** past its
   go-live with no REC (made after it, or reset) says so in its status, with what counts it.
 
