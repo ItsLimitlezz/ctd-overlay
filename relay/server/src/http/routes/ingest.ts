@@ -11,6 +11,7 @@ import { HttpError, installErrorHandler } from '../validation.js';
 import { srtlaStatusOf, srtStatusOf } from '../../media/srt-status.js';
 import { srtPublishUrlFromStreamKey } from '../../../../shared/srt.js';
 import { srtlaEndpointFromStreamKey } from '../../../../shared/srtla.js';
+import { mediaHostname } from '../../tunnel/public-url.js'; // Relay Pro §5: no RTMP/SRT host from the tunnel
 
 const profileIdSchema = z.string().min(1).max(128);
 const RotateSchema = z.object({ feed: z.enum(FEEDS), profileId: profileIdSchema.optional() });
@@ -66,7 +67,7 @@ export async function ingestInfoFor(services: AppServices, profileId: string, re
 /** IngestInfo for a request (`?profile=`, default: the default profile). */
 export async function buildIngestInfo(services: AppServices, req: FastifyRequest, profileId?: string): Promise<IngestInfo> {
   const id = requireProfileId(services, profileId ?? QuerySchema.parse(req.query ?? {}).profile ?? DEFAULT_PROFILE_ID);
-  return ingestInfoFor(services, id, req.hostname);
+  return ingestInfoFor(services, id, mediaHostname(req, () => services.tls.status().publicIp ?? null));
 }
 
 const ingestRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {

@@ -90,6 +90,7 @@ Rules that keep the three in step:
 | `guest:<profileId>` | `<slot id>` | A guest feed slot's ingest key (v1.17, docs/GUEST-FEEDS.md); absent while the key is revoked |
 | `guest-route:<routeId>` | `streamKey` | A guest feed route's custom server stream key (v1.17, docs/GUEST-FEEDS.md → Routing); write-only |
 | `obs-webhook:<profileId>` | `webhook` | JSON `{ secret, createdAt, createdBy }`: the profile's OBS webhook secret (Relay Pro §3, docs/API.md §20.1); deleted with the profile |
+| `tunnel` | `token` | The Cloudflare tunnel token set in Settings → Remote access (Relay Pro §5, `server/src/tunnel/`); write-only. `TUNNEL_TOKEN` wins over it |
 
 Deleting an account must delete scopes `account:<id>` and `browser:<id>`; deleting a destination deletes `destination:<id>`.
 

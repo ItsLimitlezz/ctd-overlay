@@ -440,3 +440,47 @@ describe("mode letsencrypt / auto", () => {
     }
   });
 });
+
+// Relay Pro §5: with a tunnel token, remote access goes through Cloudflare (its certificate), so
+// TLS_MODE=auto doesn't ask Let's Encrypt for anything (nothing forwarded to port 80 or 443).
+describe('auto with a tunnel token (Relay Pro §5)', () => {
+  it('asks Let’s Encrypt for nothing and reports no error; without the token it does as before', async () => {
+    const httpPort = await freePort();
+    const h = await harness(httpPort);
+    let tunnel = true;
+    h.deps.tunnelActive = () => tunnel;
+    const m = make(config({ tlsMode: 'auto', publicIp: IP, httpPort }), h);
+    await m.init();
+    await m.start(() => undefined);
+    await m.checkNow();
+    expect(h.createdApis).toBe(0);
+    expect(h.ca.orders).toHaveLength(0);
+    expect(m.status()).toMatchObject({ mode: 'auto', source: 'self-signed', lastError: null, nextRenewalAt: null });
+
+    // Token removed: the usual Let's Encrypt path.
+    tunnel = false;
+    await m.checkNow();
+    expect(h.ca.orders).toHaveLength(1);
+    expect(m.status().source).toBe('letsencrypt-ip');
+
+    // Token back: keeps the still-valid certificate, never renews it.
+    tunnel = true;
+    await m.checkNow();
+    expect(m.status().source).toBe('letsencrypt-ip');
+    h.clock.now += 200 * HOUR; // past its expiry
+    await m.checkNow();
+    expect(h.ca.orders).toHaveLength(1);
+    expect(m.status()).toMatchObject({ source: 'self-signed', lastError: null });
+  });
+
+  it('TLS_MODE=letsencrypt still asks for a certificate (the operator chose it)', async () => {
+    const httpPort = await freePort();
+    const h = await harness(httpPort);
+    h.deps.tunnelActive = () => true;
+    const m = make(config({ tlsMode: 'letsencrypt', publicIp: IP, httpPort }), h);
+    await m.init();
+    await m.start(() => undefined);
+    await m.checkNow();
+    expect(h.ca.orders).toHaveLength(1);
+  });
+});

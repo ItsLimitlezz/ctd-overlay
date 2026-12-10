@@ -17,6 +17,7 @@ import { DeveloperAppsTab } from './settings/DeveloperAppsTab';
 import { GeneralTab } from './settings/GeneralTab';
 import { HttpsTab } from './settings/HttpsTab';
 import { ObsTab } from './settings/ObsTab';
+import { RemoteAccessTab } from './settings/RemoteAccessTab'; // Relay Pro §5
 import { OverlayTab } from './settings/OverlayTab';
 import { SETTINGS_TABS, settingsTab, type SettingsTabId } from './settings/settings-helpers';
 import { SpotifyTab } from './settings/SpotifyTab';
@@ -66,6 +67,8 @@ function TabContent({ tab, settings }: { tab: SettingsTabId; settings: ApiResour
   switch (tab) {
     case 'general':
       return withSettings(settings, (data) => <GeneralTab data={data} onSaved={(res) => settings.setData(res)} />);
+    case 'remote':
+      return <RemoteAccessTab />;
     case 'https':
       return withSettings(settings, (data) => <HttpsTab tls={data.tls} onRefresh={settings.reload} refreshing={settings.loading} />);
     case 'obs':

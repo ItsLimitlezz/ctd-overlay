@@ -11,6 +11,7 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import fp from 'fastify-plugin';
 import type { RouteOptions } from '../http/guards.js';
 import type { LanHandler } from '../services.js';
+import { isTunnelRequest } from '../tunnel/trust.js';
 
 export function createLanHandler(app: Pick<FastifyInstance, 'routing' | 'server'>): LanHandler {
   return {
@@ -37,6 +38,8 @@ const plugin: FastifyPluginAsync<RouteOptions> = async (app, { services }) => {
   if (services.config.tlsMode === 'off') return; // the app itself is HTTP: nothing assumes HTTPS
   app.addHook('onRequest', async (req, reply) => {
     if ((req.raw.socket as { encrypted?: boolean } | undefined)?.encrypted === true) return;
+    // Relay Pro §5: the tunnel listener is plain HTTP on loopback, but the visitor reached Cloudflare over HTTPS.
+    if (isTunnelRequest(req.raw)) return;
     // Plain HTTP (LAN handoff): helmet already set its headers on the raw response.
     const raw = reply.raw;
     const csp = raw.getHeader('content-security-policy');

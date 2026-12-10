@@ -115,6 +115,15 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   overlays and OBS away from home; nothing is forwarded on the router.
 - OBS on the LAN connects out to the server (it already does); OBS elsewhere uses the tunnel.
 - Without a tunnel, everything still works on the local network.
+- **Status (branch `rp/s5-no-port-forwarding`): built, in review.** `cloudflared` 2026.11.2 pinned
+  and checksum-verified (image + `setup-tools`); `relay/server/src/tunnel/` supervises it (token in
+  its environment, redacted logs, restart with backoff, status from its JSON log including the
+  dashboard's public hostnames); a dedicated loopback listener (`TUNNEL_PORT`, 8090) whose requests
+  are internet traffic for every trust decision; Settings → Remote access (token write-only,
+  encrypted; `TUNNEL_TOKEN` wins; public address; status; checklist); `services.publicBaseUrl()`
+  falls back to the tunnel's hostname; `TLS_MODE=auto` skips Let's Encrypt while a token is set.
+  Guide: [relay-pro/REMOTE-ACCESS.md](relay-pro/REMOTE-ACCESS.md). The tunnel carries HTTP and
+  WebSockets, not RTMP/SRT: OBS streaming from outside the LAN still needs a VPN (Tailscale).
 
 ### 6. Moving over from Relay and Overlay
 - `relay-pro import --relay <Relay's /data> --overlay <Overlay's /data> --overlay-config
