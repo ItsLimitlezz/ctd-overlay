@@ -2,7 +2,8 @@
 // server, in the show's own timezone; clients only ever see instants.
 //
 // - A time before the day boundary belongs to the next calendar day: with date 2026-08-28 and a
-//   12:00 boundary, 01:00 is 2026-08-29 01:00 (a club night).
+//   12:00 boundary, 01:00 is 2026-08-29 01:00 (a club night). The boundary is worked out from
+//   when the show goes live (nightBoundary), so nobody sets it.
 // - A time the clocks skip (spring forward) moves forward by the length of the gap: 02:30 becomes
 //   03:30. A time that happens twice (fall back) means the first occurrence. This is Temporal's
 //   "compatible" disambiguation.
@@ -50,6 +51,21 @@ function fromWall(timezone, wall) {
   // Skipped: read with the offset in force before the jump, which lands as far past it as the
   // time was into it.
   return { at: wall - before, overlap: false, gap: true };
+}
+
+const minutes = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+// A show's day boundary, from when it goes live: noon, so every time from midnight to noon is the
+// night after the show's date (a show on 5 December with acts at 00:00 and 02:00 has them on
+// 6 December); for a show that goes live in the morning (06:00 to 11:59), an hour before it goes
+// live, on the hour (go-live 09:30: 08:00), so its morning acts are on its date. Nobody sets it.
+// The admin UI works it out the same way as the form changes (src/ui/night.js).
+export function nightBoundary(goLive) {
+  if (!isTime(goLive)) return '12:00';
+  const m = minutes(goLive);
+  if (m < 6 * 60 || m >= 12 * 60) return '12:00';
+  return hhmm(Math.floor(m / 60) * 60 - 60);
 }
 
 // The instant `time` ("HH:MM") resolves to for a show on `date` ("YYYY-MM-DD") in `timezone`,

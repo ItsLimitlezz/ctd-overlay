@@ -144,9 +144,13 @@ test('REC: anchored at the first program take or at go-live under "auto", cleare
 });
 
 // A show date and HH:MM in UTC for an instant (shows' times are minutes).
+// A show in UTC that goes live at `at`: its date is the night that time belongs to (09 §9.2: a
+// go-live before 06:00 is after midnight, the night of the day before).
 function utcShow(at) {
   const iso = new Date(at).toISOString();
-  return { date: iso.slice(0, 10), time: iso.slice(11, 16), timezone: 'UTC', dayBoundary: '00:00' };
+  const time = iso.slice(11, 16);
+  const date = time < '06:00' ? new Date(at - 24 * 60 * 60 * 1000).toISOString().slice(0, 10) : iso.slice(0, 10);
+  return { date, time, timezone: 'UTC' };
 }
 
 test('"auto" taken after go-live is live from go-live', async (t) => {
@@ -506,7 +510,7 @@ test('REC at go-live: caught up after a restart across it, on a go-live moved in
   const c = cranked(t, platform, Date.UTC(2026, 9, 17, 2, 0));
   let shows = c.make();
   const g = utcShow(c.t + 10 * MIN);
-  const show = shows.create({ name: 'Auto', overlays: ['tk'], date: g.date, timezone: 'UTC', dayBoundary: '00:00', goLive: g.time });
+  const show = shows.create({ name: 'Auto', overlays: ['tk'], date: g.date, timezone: 'UTC', goLive: g.time });
   const goLiveAt = shows.get(show.id).goLiveAt;
   shows.take(show.id, 'auto');
   c.advance(5 * MIN);
@@ -540,7 +544,7 @@ test('REC the operator reset stays reset at a restart after the show; taking "au
   const c = cranked(t, platform, Date.UTC(2026, 9, 17, 0, 0));
   let shows = c.make();
   const g = utcShow(c.t + 60 * MIN);
-  const show = shows.create({ name: 'Reset', overlays: ['tk'], date: g.date, timezone: 'UTC', dayBoundary: '00:00', goLive: g.time });
+  const show = shows.create({ name: 'Reset', overlays: ['tk'], date: g.date, timezone: 'UTC', goLive: g.time });
   assert.equal(show.scene, 'auto', 'a new show starts on "auto"');
   c.advance(60 * MIN);
   const goLiveAt = shows.get(show.id).goLiveAt;
@@ -570,7 +574,7 @@ test('REC at go-live is anchored at go-live even when the timer fires late, and 
   const c = cranked(t, platform, Date.UTC(2026, 9, 17, 2, 0), { late: 30000 });
   const shows = c.make();
   const g = utcShow(c.t + 10 * MIN);
-  const show = shows.create({ name: 'Auto', overlays: ['tk'], date: g.date, timezone: 'UTC', dayBoundary: '00:00', goLive: g.time });
+  const show = shows.create({ name: 'Auto', overlays: ['tk'], date: g.date, timezone: 'UTC', goLive: g.time });
   shows.take(show.id, 'auto');
   const later = utcShow(c.t + 20 * MIN);
   shows.update(show.id, { goLive: later.time });
@@ -587,7 +591,7 @@ test('a new show starts on "auto" (v0\'s first scene) when every member has it: 
   const c = cranked(t, platform, Date.UTC(2026, 9, 17, 2, 0));
   const shows = c.make();
   const g = utcShow(c.t + 10 * MIN);
-  const night = { date: g.date, timezone: 'UTC', dayBoundary: '00:00', goLive: g.time };
+  const night = { date: g.date, timezone: 'UTC', goLive: g.time };
   const show = shows.create({ name: 'Countdown', overlays: ['tk', 'tk-v'], ...night });
   assert.deepEqual([show.scene, show.live], ['auto', false]);
   for (const slug of ['tk', 'tk-v']) assert.equal(local(slug)['show.scene'], 'auto', 'its members show the countdown');
@@ -620,7 +624,7 @@ test('the first scene when a show\'s overlays change (Add it to a show), never o
   const c = cranked(t, platform, Date.UTC(2026, 9, 17, 2, 0));
   let shows = c.make();
   const g = utcShow(c.t - 10 * MIN); // go-live ten minutes ago
-  const night = { date: g.date, timezone: 'UTC', dayBoundary: '00:00', goLive: g.time };
+  const night = { date: g.date, timezone: 'UTC', goLive: g.time };
   const late = shows.create({ name: 'Late', overlays: ['tk-late'], ...night });
   assert.deepEqual([late.scene, late.sceneTakenAt, late.live], ['auto', c.t, false]);
   // Added to a show that has none yet; the last member without "auto" leaving; not another change.
@@ -686,7 +690,7 @@ test('scenes by core (04 §4.2): a take, REC and a timed scene\'s return work ac
   const shows = c.make();
   const g = utcShow(c.t + 10 * MIN);
   shows.rec(alone.id, 'reset');
-  shows.update(alone.id, { date: g.date, timezone: 'UTC', dayBoundary: '00:00', goLive: g.time });
+  shows.update(alone.id, { date: g.date, timezone: 'UTC', goLive: g.time });
   shows.take(alone.id, 'clock'); // core "auto"
   c.advance(11 * MIN);
   assert.equal(shows.get(alone.id).recStartedAt, shows.get(alone.id).goLiveAt, 'live at go-live under a scene whose core is auto');
@@ -809,4 +813,27 @@ test('a sandboxed page (an overlay, a template\'s script) can\'t drive a show; t
   const res = await fetch(`${platform.url}/o/main-h?key=${platform.overlays.key('main-h')}`);
   assert.match(res.headers.get('content-security-policy'), /^sandbox allow-scripts; /, 'overlay pages are served sandboxed');
   await res.arrayBuffer();
+});
+test('the day boundary is worked out from the go-live, never set: one sent is left out, a morning go-live moves it, and a show saved with one set by hand gets it back at startup', async (t) => {
+  const dataRoot = tempDir(t);
+  const first = await setup(t, { dataRoot });
+  const shows = first.platform.shows;
+  const lineup = [{ time: '21:00', name: 'Opener' }, { time: '00:00', name: 'Midnight' }, { time: '02:00', name: 'Late' }];
+  const show = shows.create({ name: 'Fifth', overlays: [], date: '2026-12-05', timezone: 'UTC', dayBoundary: '00:00', goLive: '20:30', lineup });
+  assert.equal(show.dayBoundary, '12:00', 'the one sent is left out');
+  assert.deepEqual(shows.get(show.id).lineup.map((s) => new Date(s.startAt).toISOString()), ['2026-12-05T21:00:00.000Z', '2026-12-06T00:00:00.000Z', '2026-12-06T02:00:00.000Z']);
+  assert.equal(shows.update(show.id, { dayBoundary: '03:00' }).dayBoundary, '12:00');
+  // A morning show: its day starts an hour before it goes live.
+  assert.equal(shows.update(show.id, { goLive: '09:30', lineup: [{ time: '10:00', name: 'Morning' }] }).dayBoundary, '08:00');
+  assert.equal(new Date(shows.get(show.id).lineup[0].startAt).toISOString(), '2026-12-05T10:00:00.000Z');
+  assert.equal(shows.update(show.id, { goLive: null }).dayBoundary, '12:00');
+  // Saved by an earlier version with the boundary set to midnight in Details.
+  const old = first.platform.store.put('shows', newId('show'), { name: 'Set by hand', overlays: [], date: '2026-12-05', timezone: 'UTC', dayBoundary: '00:00', goLive: '21:00', lineup, actor: 'operator', createdAt: '2026-12-01T00:00:00.000Z', editRev: 4 }).id;
+  await first.platform.stop();
+  const second = await setup(t, { dataRoot });
+  const fixed = second.platform.shows.get(old);
+  assert.equal(fixed.dayBoundary, '12:00');
+  assert.equal(fixed.rev, 4, 'worked out, not an edit: its ETag stays');
+  assert.equal(new Date(fixed.lineup[2].startAt).toISOString(), '2026-12-06T02:00:00.000Z', '2 AM is the morning after');
+  assert.ok(second.entries.some((e) => e.msg === 'a show\'s day boundary is now worked out from its go-live' && e.context.was === '00:00'));
 });

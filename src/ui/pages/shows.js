@@ -18,6 +18,7 @@
 import * as api from '../api.js';
 import { notDrawn } from '../action-needs.js';
 import { badge, clock, confirm, empty, every, field, formDialog, h, menu, mount, notice, pageHead, run, statusDot, tabs, toast } from '../dom.js';
+import { nightBoundary } from '../night.js';
 import { followObsCard } from '../obs.js';
 import { addDays, browserZone, dateField, dateLabel, newNight, onWeekday, partsIn, showDayNow, weekdayName, zoneInput } from '../show-day.js';
 import { addToShow, makeShow, suggestedShow } from '../show-from-overlay.js';
@@ -130,12 +131,12 @@ function overlayPicker(overlays, { members = [], showName, disabled } = {}) {
   return { el, values: () => items.filter((i) => i.input.checked).map((i) => overlayRef(i.o)) };
 }
 
-// What the day boundary means for this show, in words (H7).
+// What the day boundary (worked out from the go-live, night.js) means for this show, in words (H7).
 function boundaryWords(b, date) {
   const m = minutesOf(b);
-  if (!m) return `The show's day starts at midnight: every time is on ${dateLabel(date)}.`;
-  const example = m > 60 ? '01:00' : '00:00';
-  return `Times before ${timeLabel(b)} belong to the next day: an act at ${timeLabel(example)} plays after midnight, on ${dateLabel(addDays(date, 1))}, not before doors.`;
+  const after = `Acts after midnight belong to this night: one at ${timeLabel('01:00')} plays on ${dateLabel(addDays(date, 1))}.`;
+  if (m === 12 * 60) return after;
+  return `This show goes live in the morning, so its day starts at ${timeLabel(b)}: times from then on are on ${dateLabel(date)}, and earlier ones the next morning.`;
 }
 
 // A time's place in the show's night: minutes from its day boundary (01:00 comes after 23:00).
@@ -313,7 +314,7 @@ function lineupEditor({ rows, night, images, acts = [], disabled, onChange }) {
 }
 
 // The show's fields the Details tab edits, for comparing what changed.
-const detailsOf = (show) => JSON.stringify([show?.name, show?.date, show?.timezone, show?.dayBoundary, show?.goLive || null, [...(show?.overlays || [])].sort()]);
+const detailsOf = (show) => JSON.stringify([show?.name, show?.date, show?.timezone, show?.goLive || null, [...(show?.overlays || [])].sort()]);
 
 // Everything the page lists, read defensively: a list that fails to load is an empty one.
 async function loadAll(path) {
@@ -714,22 +715,22 @@ export async function detail(view, ctx) {
     const name = h('input', { type: 'text', value: v.name ?? formShow.name, maxlength: 80, required: true, autocomplete: 'off', disabled });
     const date = h('input', { type: 'date', value: v.date ?? formShow.date, required: true, disabled });
     const zone = zoneInput(v.timezone ?? formShow.timezone, { disabled });
-    const boundary = timeInput({ value: v.dayBoundary ?? (formShow.dayBoundary || '12:00'), required: true, disabled });
     const goLive = timeInput({ value: v.goLive ?? (formShow.goLive || ''), disabled });
     // The overlays: those that failed to load are the show's own, by name.
     const known = overlays.length ? overlays : (formShow.members || []).map((slug) => ({ slug, show: formShow.name }));
     const serverMembers = [...(formShow.overlays || []), ...(formShow.members || [])];
     const initialMembers = known.filter((o) => serverMembers.includes(o.id) || serverMembers.includes(o.slug)).map(overlayRef);
     const picker = overlayPicker(known, { members: v.overlays || serverMembers, showName: formShow.name, disabled }); // kept: ids, as values() gives them
-    const b = formShow.dayBoundary || '12:00';
-    // The quick dates follow the zone and the day boundary as this form has them.
-    const dateEl = dateField('Date', date, { hint: 'The night of the show. Acts after midnight still belong to it.', zone: () => zone.value.trim() || formShow.timezone, boundary: () => (TIME.test(boundary.value) ? boundary.value : b) });
+    // The day boundary isn't set: the go-live gives it (night.js), as the form has it now.
+    const bound = () => nightBoundary(TIME.test(goLive.value) ? goLive.value : formShow.goLive);
+    // The quick dates follow the zone and the go-live as this form has them.
+    const dateEl = dateField('Date', date, { hint: 'The night of the show. Acts after midnight belong to it: a 2:00 AM set plays the next morning.', zone: () => zone.value.trim() || formShow.timezone, boundary: bound });
     zone.addEventListener('change', () => dateEl.refresh());
-    boundary.addEventListener('input', () => dateEl.refresh());
+    goLive.addEventListener('input', () => dateEl.refresh());
     const save = h('button.btn.primary', { type: 'button' }, 'Save details');
     // What the form has, and what the show it was made from has: different is unsaved.
-    const values = () => ({ name: name.value, date: date.value, timezone: zone.value, dayBoundary: boundary.value, goLive: goLive.value, overlays: [...picker.values()].sort() });
-    const saved = JSON.stringify({ name: formShow.name, date: formShow.date, timezone: formShow.timezone, dayBoundary: b, goLive: formShow.goLive || '', overlays: [...initialMembers].sort() });
+    const values = () => ({ name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, overlays: [...picker.values()].sort() });
+    const saved = JSON.stringify({ name: formShow.name, date: formShow.date, timezone: formShow.timezone, goLive: formShow.goLive || '', overlays: [...initialMembers].sort() });
     unsaved = () => (!disabled && JSON.stringify(values()) !== saved ? 'Your changes to the details are lost; the show stays as it was saved.' : '');
     // The show moved to another night (or changed elsewhere): edits made on details that are as
     // they were, the date aside, stay (on the new date, unless it was changed here); otherwise
@@ -747,12 +748,10 @@ export async function detail(view, ctx) {
       if (!n) fail('Give the show a name.');
       if (!DATE.test(date.value)) fail('Pick the date of the show.');
       if (!zone.value.trim()) fail('Pick the time zone.');
-      checkTime(boundary, 'The day boundary', `Set the day boundary, like ${timeLabel('12:00')}.`);
       checkTime(goLive, 'The go-live time');
       if (n !== formShow.name) patch.name = n;
       if (date.value !== formShow.date) patch.date = date.value;
       if (zone.value.trim() !== formShow.timezone) patch.timezone = zone.value.trim();
-      if (boundary.value !== formShow.dayBoundary) patch.dayBoundary = boundary.value;
       if ((goLive.value || null) !== (formShow.goLive || null)) patch.goLive = goLive.value || null;
       const members = picker.values();
       if ([...members].sort().join('\n') !== [...initialMembers].sort().join('\n')) patch.overlays = members;
@@ -774,11 +773,11 @@ export async function detail(view, ctx) {
         toast(same
           ? 'The show was edited since you opened it, but not these details. Your changes are still here: save again.'
           : 'These details changed since you opened them: this is the latest. Make your change again.', { kind: 'error', ms: 10000 });
-        drawDetails(panel, overlays, same ? { name: name.value, date: date.value, timezone: zone.value, dayBoundary: boundary.value, goLive: goLive.value, overlays: picker.values() } : undefined);
+        drawDetails(panel, overlays, same ? { name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, overlays: picker.values() } : undefined);
         return;
       }
       readAt = Date.now();
-      const words = { name: 'name', date: 'date', timezone: 'time zone', dayBoundary: 'day boundary', goLive: 'go-live time', overlays: 'overlays' };
+      const words = { name: 'name', date: 'date', timezone: 'time zone', goLive: 'go-live time', overlays: 'overlays' };
       toast(`Saved the show's ${andList(Object.keys(patch).map((k) => words[k]))}.`);
       drawHead();
       // The details as saved, at once (nothing is left to lose by leaving); then with the overlays
@@ -793,22 +792,20 @@ export async function detail(view, ctx) {
     drawFedBy(fedBox, overlays);
     const followBox = h('div');
     drawFollow(followBox, overlays);
-    // The hints say what the form has now (the date, zone, boundary and go-live being edited), not
-    // the show as saved; an act set before the go-live is said too (the countdown covers it).
-    const boundaryField = field('Day boundary', boundary, { hint: ' ' });
+    // The hints say what the form has now (the date, zone and go-live being edited), not the show
+    // as saved; an act set before the go-live is said too (the countdown covers it).
     const goLiveField = field('Goes live at', goLive, { hint: ' ' });
     const early = h('div');
     function hints() {
       const d = DATE.test(date.value) ? date.value : formShow.date;
-      const bnd = TIME.test(boundary.value) ? boundary.value : b;
+      const bnd = bound();
       const z = zone.value.trim() || formShow.timezone;
-      boundaryField.querySelector('.hint').textContent = `When the show's day starts. ${boundaryWords(bnd, d)} An afternoon show sets it earlier, like ${timeLabel('06:00')}.`;
       goLiveField.querySelector('.hint').textContent = TIME.test(goLive.value)
         ? `When the countdown ends: ${dateLabel(minutesOf(goLive.value) < minutesOf(bnd) ? addDays(d, 1) : d)}, ${timeLabel(goLive.value)}${zoneNote(z)}. Leave empty for no go-live time.`
         : 'When the countdown ends and the show goes on air. Leave empty for no go-live time.';
       mount(early, beforeGoLive(lineupOf(formShow), goLive.value, bnd));
     }
-    for (const el of [date, zone, boundary, goLive]) {
+    for (const el of [date, zone, goLive]) {
       el.addEventListener('input', hints);
       el.addEventListener('change', hints);
     }
@@ -820,7 +817,6 @@ export async function detail(view, ctx) {
         field('Name', name),
         dateEl,
         field('Time zone', zone, { hint: 'Where the show happens. Every time of the show is in this zone, wherever your phone is.' }),
-        boundaryField,
         goLiveField),
       early,
       picker.el,
@@ -985,7 +981,7 @@ export async function detail(view, ctx) {
 
     mount(panel, h('div.card',
       h('div.card-head', h('h2', 'Lineup'), canWrite ? h('div.actions', sort) : null),
-      notice(`${boundaryWords(b, formShow.date)} The day boundary is set in Details.`),
+      notice(boundaryWords(b, formShow.date)),
       h('p.small.muted', 'Headliner and closer are different things: the headliner is the billed act (the Starting Soon card and the headliner intro use it); the closer is whoever plays last. Flag each where it belongs, even when it\'s the same act.'),
       disabled ? notice('You can look at the lineup; changing it needs an operator or a higher role.') : null,
       editor.el,
@@ -1441,7 +1437,6 @@ export async function detail(view, ctx) {
         p.goLive === null ? 'No go-live time that night' : p.goLive ? `Goes live at ${timeLabel(p.goLive)}` : 'Keeps the show\'s go-live time',
         Array.isArray(p.lineup) ? `Its own lineup: ${names.length > 6 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : andList(names) || 'no acts'}` : 'Keeps the show\'s lineup',
       ];
-      if (p.dayBoundary) lines.push(`Day boundary ${timeLabel(p.dayBoundary)}`);
       if (p.overlaySettings) lines.push(`Overlay settings for ${andList(Object.keys(p.overlaySettings))}`);
       const state = p.error ? badge('Not applied', 'danger') : p.activatedAt ? badge('Done', 'ok') : badge('Planned');
       const open = canWrite && !p.activatedAt;
@@ -1485,14 +1480,16 @@ export async function detail(view, ctx) {
 
     function drawPlan(plan, images, acts) {
       const isNew = !plan;
-      const b = plan?.dayBoundary || show.dayBoundary || '12:00';
       const date = h('input', { type: 'date', value: plan?.date || nextNight(), required: true });
       const goLive = timeInput({ value: plan?.goLive || '' });
       // A plan with no go-live that night (set from the command line) stays so until a time is set.
       let noGoLive = plan?.goLive === null;
+      // Its day boundary, from its go-live as the form has it, else the show's (night.js).
+      const boundaryNow = () => nightBoundary(TIME.test(goLive.value) ? goLive.value : noGoLive ? undefined : show.goLive);
+      const b = boundaryNow();
       const rows = (Array.isArray(plan?.lineup) ? plan.lineup : []).map(cleanSlot);
       // Its go-live, else the show's (none: a plan with none that night).
-      const night = () => ({ date: DATE.test(date.value) ? date.value : show.date, boundary: b, timezone: show.timezone, goLive: TIME.test(goLive.value) ? goLive.value : noGoLive ? undefined : show.goLive });
+      const night = () => ({ date: DATE.test(date.value) ? date.value : show.date, boundary: boundaryNow(), timezone: show.timezone, goLive: TIME.test(goLive.value) ? goLive.value : noGoLive ? undefined : show.goLive });
       const editor = lineupEditor({ rows, night, images, acts, onChange: () => touched() });
       const own = toggle('A lineup of its own', Array.isArray(plan?.lineup), { onChange: () => { drawOwn(); touched(); } });
       const showActs = lineupOf(show);
@@ -1554,7 +1551,6 @@ export async function detail(view, ctx) {
           body.lineup = lineup;
         }
         // What this form doesn't change, as it was read: a plan is saved whole.
-        if (plan?.dayBoundary) body.dayBoundary = plan.dayBoundary;
         if (plan?.overlaySettings) body.overlaySettings = plan.overlaySettings;
         // Its night has begun: saved, the plan is the show at once (as "Make it the show now"), or
         // as soon as REC ends while the show is live. Asked first.
@@ -1604,7 +1600,7 @@ export async function detail(view, ctx) {
         heading,
         h('p.muted', `At the start of that day (the day boundary, ${timeLabel(b)}${zoneNote(tz())}), the platform makes it the show: its date, and what you set here. A show that is live then isn't changed until it ends.`),
         h('div.grid',
-          dateField('Date', date, { hint: 'A night still to come.', zone: tz, boundary: () => b, future: true }),
+          dateField('Date', date, { hint: 'A night still to come.', zone: tz, boundary: boundaryNow, future: true }),
           field('Goes live at', goLive, { hint: noGoLive ? 'No go-live time that night, so no countdown: set one here, or leave it so.' : `Empty: the show keeps its go-live time${show.goLive ? ` (${timeLabel(show.goLive)})` : ''}.` })),
         h('div.field', h('div.row', own), h('span.hint', 'Its own acts and set times for that night; without, the show keeps its lineup as it is then.')),
         ownBox,

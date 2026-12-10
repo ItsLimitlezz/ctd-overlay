@@ -80,10 +80,13 @@ broadcast advances with every browser closed and survives a restart mid-show.
 
 ## 9.2 The time rule
 
-**Times before the day boundary belong to the next calendar day.** With `date: 2026-08-28` and
-`dayBoundary: "12:00"`, a slot at `01:00` is **2026-08-29 01:00** in the show's timezone —
-which is what a club night means. The boundary is configurable (an afternoon show sets it to
-`"06:00"`).
+**Times before the day boundary belong to the next calendar day.** With `date: 2026-08-28`, a
+slot at `01:00` is **2026-08-29 01:00** in the show's timezone, which is what a club night means.
+The boundary is worked out from the show's go-live, never set: `12:00`, so every time from
+midnight to noon is the night after the date; for a show that goes live in the morning (06:00 to
+11:59), an hour before it goes live, on the hour (go-live `09:30`: `08:00`), so its morning acts
+are on its date. A `dayBoundary` sent by a client is checked and left out; the show's view
+carries the one in force.
 
 All schedule times are converted once, server-side, to absolute instants using the show's
 `timezone` (IANA name). Clients receive instants; they never re-interpret wall-clock strings, so
@@ -229,7 +232,8 @@ A show configuration **MAY** be saved against a future date. At the day boundary
 the server activates it — lineup, settings, regenerated timeline — with no browser open. Plans
 more than 14 days past are pruned.
 
-A plan carries the date (within three years) and any of `lineup`, `goLive`, `dayBoundary`, and
+A plan carries the date (within three years) and any of `lineup`, `goLive` (a `dayBoundary` is
+accepted and left out: its day boundary is its go-live's, §9.2), and
 `overlaySettings` (member slug → that overlay's settings, kept by overlay: a rename before the
 day keeps them, and a new overlay that takes the old slug doesn't get them; shown under each
 overlay's current slug, or, for one deleted since, the slug it had when the plan was saved (its id

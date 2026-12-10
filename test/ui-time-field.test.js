@@ -144,8 +144,8 @@ test('in a browser: the lineup and Details save the times typed; a time that can
   await press('Save details');
   await page.waitFor('[...document.querySelectorAll(".toast.error span")].some((s) => s.textContent === "The go-live time: \\"soon\\" isn\'t a time. Type it like 9:30 PM.")', 5000);
   assert.equal((await call('GET', `/shows/${show.id}`)).body.goLive, undefined, 'nothing saved');
-  // The hints follow the form, not the show as saved: the night, the boundary, the go-live; an act
-  // set before the go-live is said.
+  // The hints follow the form, not the show as saved: the night and the go-live; an act set before
+  // the go-live is said. There is no day boundary to set: the go-live gives it.
   const hintOf = (label) => page.eval(`(() => { const l = [...document.querySelectorAll('[data-view] label')].find((x) => x.textContent === ${JSON.stringify(label)}); return document.getElementById(l.htmlFor).closest('.field').querySelector('.hint').textContent; })()`);
   await type(goLiveIndex, '11pm');
   assert.match(await hintOf('Goes live at'), /^When the countdown ends: Sat, Oct 31, 11:00 PM\./);
@@ -153,9 +153,11 @@ test('in a browser: the lineup and Details save the times typed; a time that can
   const setDate = (ymd) => page.eval(`(() => { const d = document.querySelector('[data-view] input[type=date]'); d.value = ${JSON.stringify(ymd)}; d.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await setDate('2026-11-07');
   assert.match(await hintOf('Goes live at'), /^When the countdown ends: Sat, Nov 7, 11:00 PM\./);
-  assert.match(await hintOf('Day boundary'), /plays after midnight, on Sun, Nov 8,/);
+  assert.equal(await page.eval('[...document.querySelectorAll("[data-view] label")].some((l) => l.textContent === "Day boundary")'), false, 'nothing to set');
   await type(goLiveIndex, '1:30 am');
-  assert.match(await hintOf('Goes live at'), /^When the countdown ends: Sun, Nov 8, 1:30 AM\./, 'before the day boundary: the next day');
+  assert.match(await hintOf('Goes live at'), /^When the countdown ends: Sun, Nov 8, 1:30 AM\./, 'after midnight: the next day');
+  await type(goLiveIndex, '9:30 am');
+  assert.match(await hintOf('Goes live at'), /^When the countdown ends: Sat, Nov 7, 9:30 AM\./, 'a morning show: on its date');
   await setDate('2026-10-31');
   await type(goLiveIndex, '1030 pm');
   assert.equal((await box(goLiveIndex)).shown, '10:30 PM');

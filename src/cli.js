@@ -80,7 +80,8 @@ export const USAGE = `Usage: skp <command> [options]
 These drive the running platform (start it first):
   show list                               shows, their members, scene and whether they're live
   show create --name <n> --overlays <a,b> --date <YYYY-MM-DD> --timezone <zone>
-        [--go-live HH:MM] [--day-boundary HH:MM] [--lineup <file.json>]   (or --from <show.json>)
+        [--go-live HH:MM] [--lineup <file.json>]   (or --from <show.json>); times from
+                                          midnight to noon are the night after its date
   show edit <show> [any of the above]     change a show (a lineup edit shows at once)
   show delete <show>
   show take <show> <scene> [--transition fade|cut]   take a scene on every member
@@ -96,7 +97,7 @@ These drive the running platform (start it first):
         | --play <media id> | --stop | --cue <cue.json>
   show cue fire|skip|rearm|delete <show> <cue>       fire now, skip, arm again, or remove
   show plans <show>                       the show's planned dates
-  show plan add <show> --date <YYYY-MM-DD> [--go-live HH:MM] [--day-boundary HH:MM]
+  show plan add <show> --date <YYYY-MM-DD> [--go-live HH:MM]
         [--lineup <file.json>] [--settings <file.json>]   becomes the show at that day's start
   show plan delete <show> <plan>
   template hide <id>                      leave a template that ships with the platform out of

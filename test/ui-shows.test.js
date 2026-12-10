@@ -258,9 +258,11 @@ test('the timeline: a card picks its act and puts them on as one cue, changed an
   platform.overlays.create({ slug: 'tk', template: TAKEOVER, settings: {} });
   // Tomorrow, from midnight: every time of the night is still to come.
   const date = addDays(wall(Date.now(), ZONE).date, 1);
-  const made = await call('POST', '/shows', { name: 'Night', overlays: ['tk'], date, timezone: ZONE, dayBoundary: '00:00', lineup: [{ time: '22:30', name: 'Manzone' }, { time: '23:30', name: 'VIKKSTAR', headliner: true }, { time: '23:50', name: 'Deecee', closer: true }] });
+  const made = await call('POST', '/shows', { name: 'Night', overlays: ['tk'], date, timezone: ZONE, lineup: [{ time: '22:30', name: 'Manzone' }, { time: '23:30', name: 'VIKKSTAR', headliner: true }, { time: '23:50', name: 'Deecee', closer: true }] });
   assert.equal(made.status, 201);
   const id = made.body.id;
+  // Hand-made cues only: the ones the lineup would build have the same names.
+  assert.equal((await call('POST', `/shows/${id}/cues/build`, { recipe: null })).status, 200);
   const triggers = [];
   platform.overlays.resolve('tk').channel.subscribe((env) => { if (env.type === 'show.trigger') triggers.push(env.data); });
   const page = await openSignedIn(t, platform, `/shows/${id}?tab=timeline`);

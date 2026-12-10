@@ -12,7 +12,7 @@
     "overlays": { "type": "array", "items": { "type": "string", "pattern": "^ovl_" } },
     "date": { "type": "string", "format": "date" },
     "timezone": { "type": "string", "description": "IANA zone, e.g. America/Toronto." },
-    "dayBoundary": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "default": "12:00" },
+    "dayBoundary": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "default": "12:00", "readOnly": true, "description": "Worked out from goLive (09 §9.2): 12:00, or an hour before a go-live from 06:00 to 11:59. One sent is left out." },
     "goLive": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
     "scene": { "type": "string" },
     "sceneTakenAt": { "type": "string", "format": "date-time", "description": "When the show took its scene, or started on it (09 §9.1; read only)." },
