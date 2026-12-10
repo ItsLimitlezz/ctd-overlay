@@ -403,6 +403,16 @@ dialog .form-actions { padding: 0 calc(var(--pad) * 1.25) calc(var(--pad) * 1.25
 .needs-show > .row, .also-change > .row { margin-top: 4px; }
 .needs-show > :last-child, .also-change > :last-child { margin-bottom: 0; }
 .stream-card > .needs-show-slot { margin-top: 12px; }
+/* "Acts tonight" on a TAKEOVER overlay's page (acts-tonight.js): a short time box, the act's name
+   taking the rest of the line. */
+.acts-tonight .act-row { flex-wrap: nowrap; align-items: flex-start; }
+.acts-tonight .act-row .time-field { flex: 0 0 7.5em; width: 7.5em; }
+.acts-tonight .act-row input[type=text]:not(.time-field) { flex: 1 1 auto; min-width: 0; width: auto; }
+.acts-tonight .acts-night > .small { align-self: center; }
+/* A show that found its stream (found-stream.js), on Live: the line, then its hint. */
+.found-stream > .row { align-items: center; }
+.found-stream > p { margin: 4px 0 0; }
+.stream-card > .found-slot { margin-top: 12px; }
 .stream-card .needs-show { margin-bottom: 0; }
 .also-box:not(:empty) { margin-top: var(--gap); }
 .also-box > .notice:last-child { margin-bottom: 0; }

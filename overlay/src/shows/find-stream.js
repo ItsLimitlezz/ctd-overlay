@@ -173,7 +173,7 @@ export function createFindStream({ shows, streams, now = Date.now, timers = { se
         name: c.name,
         at: new Date(c.at).toISOString(),
         until: new Date(c.until).toISOString(),
-        shows: list.map((s) => ({ id: s.id, name: s.name, ...(typeof s.goLiveAt === 'number' ? { goLiveAt: new Date(s.goLiveAt).toISOString() } : {}), findsStream: s.findsStream === true })),
+        shows: list.map((s) => ({ id: s.id, name: s.name, timezone: s.timezone, ...(typeof s.goLiveAt === 'number' ? { goLiveAt: new Date(s.goLiveAt).toISOString() } : {}), findsStream: s.findsStream === true })),
       });
     }
     return out.sort((a, b) => (a.id < b.id ? -1 : 1));

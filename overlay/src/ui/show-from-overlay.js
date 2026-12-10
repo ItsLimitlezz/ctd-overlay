@@ -30,6 +30,8 @@
 //   addToShow(ctx, overlay, { prefer }) pick a show (prefer, else the one its twin is in; one whose
 //                                night has passed marked so) and PATCH its overlays with If-Match
 //                                (H16) → the show
+//   freeName(base, shows), twinsOf(overlay, overlays) the name a new show takes, and the overlays
+//                                of its template in no show that come along (acts-tonight.js too)
 //   nightPassed(show), passedLine(ctx, show, { onMoved }) a show dated before its night now: the
 //                                overlay page's line, with "Move it to <its next night>"
 //
@@ -143,7 +145,7 @@ export function showNotice(ctx, { overlay, manifest, shows, overlays, canAdd = l
 }
 
 // A name no show has yet: the template's ("D/PRTMNT TAKEOVER"), else with a number after it.
-function freeName(base, shows) {
+export function freeName(base, shows) {
   const taken = new Set(shows.map((s) => String(s?.name || '').toLowerCase()));
   const name = String(base || '').trim().slice(0, NAME_CHARS) || 'Tonight';
   if (!taken.has(name.toLowerCase())) return name;
@@ -156,7 +158,7 @@ function freeName(base, shows) {
 
 // The other overlays of the same template: those in no show come along (its vertical twin, say).
 const sameTemplate = (overlay, overlays) => overlays.filter((o) => o && o.id !== overlay.id && o.template?.id === overlay.template?.id);
-const twinsOf = (overlay, overlays) => sameTemplate(overlay, overlays).filter((o) => !o.show);
+export const twinsOf = (overlay, overlays) => sameTemplate(overlay, overlays).filter((o) => !o.show);
 
 // What feeds the overlays, in words: each keeps its own.
 const bindingOf = (o) => (o.connections === 'all' || !Array.isArray(o.connections) ? 'all' : [...o.connections].sort());
