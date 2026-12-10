@@ -81,8 +81,7 @@ test('a recipe takes its four fields: another is refused, and the show\'s recipe
   const res = await api('POST', '/shows/Night/cues/build', { recipe: { bogusKey: 5 } });
   assert.deepEqual([res.status, res.body.type], [422, UNKNOWN]);
   assert.match(res.body.detail, /Unknown field in "recipe": bogusKey\. A recipe takes titleCard, introOffsetMin, nowPlayingEveryMin, headliner\./);
-  assert.equal(platform.shows.get('Night').recipe, undefined, 'no recipe set');
-  assert.deepEqual(platform.timeline.list('Night'), []);
+  assert.deepEqual(platform.shows.get('Night').recipe, { titleCard: true, introOffsetMin: 5, nowPlayingEveryMin: 10, headliner: true }, 'still the default one');
   const built = await api('POST', '/shows/Night/cues/build', { recipe: { titleCard: false, introOffsetMin: null, nowPlayingEveryMin: 15, headliner: true } });
   assert.equal(built.status, 200, JSON.stringify(built.body));
   assert.deepEqual(platform.shows.get('Night').recipe, { titleCard: false, introOffsetMin: null, nowPlayingEveryMin: 15, headliner: true });

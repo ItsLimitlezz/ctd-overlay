@@ -198,7 +198,8 @@ Skipping a sequence that is playing, or deleting it, stops its remaining steps.
 
 ## 9.5 Generated cues
 
-A show **MAY** generate cues from its lineup with a recipe. The default recipe, per slot:
+A show generates cues from its lineup with a recipe, from the moment it has one: the operator
+doesn't have to ask. Until they choose another, a show uses the default recipe, per slot:
 - at slot start: `show.slot` + `overlay.action: titleCard`;
 - `introOffsetMin` after start (default 5): `overlay.action: intro` (the Event Intro);
 - every `nowPlayingEveryMin` (default 10) until the next slot: `overlay.action: nowPlaying`;
@@ -213,8 +214,10 @@ and the operator's BRB stands. Fired by hand, it plays.
 
 The recipe is kept with the show: `{ "titleCard": true, "introOffsetMin": 5,
 "nowPlayingEveryMin": 10, "headliner": true }`, either minute value `null` for none. Building
-with `null` stops generating: generated cues still armed are removed (except ones the operator
-edited), and those that fired stay. What the members' templates offer is read when the show
+with `null` stops generating, and that is kept with the show (it doesn't start again on a
+lineup edit or a restart; building again does): generated cues still armed are removed (except
+ones the operator edited), and those that fired stay. A show stored without a recipe, and never
+stopped, uses the default one. What the members' templates offer is read when the show
 changes or is built, so after changing a member's template, build again.
 
 Recipes are data, not code, so a different kind of show (a talk show, a tournament) ships its

@@ -318,13 +318,14 @@ scene: `overlay take <slug> <scene>`.
 ### The show runs itself
 
 The platform fires a show's cues on its own clock, with every browser closed and through a
-restart. To have it make the night's cues from the lineup:
+restart. It makes the night's cues from the lineup by itself, as soon as a show has acts; to
+change how, or to build again after changing an overlay's template:
 
 ```bash
 npm run skp -- show build "Saturday TAKEOVER"
 ```
 
-That gives each act, at its start, the "who's on" change and a title card (the headliner gets
+The cues give each act, at its start, the "who's on" change and a title card (the headliner gets
 their own intro instead, where the template has one), the Event Intro five minutes in, and now
 playing every ten minutes until the next act. `--recipe recipe.json` changes that, for example
 `{ "introOffsetMin": null, "nowPlayingEveryMin": 15 }`, and `--recipe none` stops it. Edit the

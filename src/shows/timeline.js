@@ -50,6 +50,7 @@
 import { newId } from '../ids.js';
 import { mediaUrl } from '../media/library.js';
 import { jsonBytes, SAVED_BYTES, validateSettings } from '../templates/settings.js';
+import { DEFAULT_RECIPE } from './recipe.js';
 import { ShowError } from './registry.js';
 import { isDate, isTime, resolveTime, showDay } from './time.js';
 
@@ -57,7 +58,7 @@ export const TICK_MS = 1000;
 export const GRACE_MS = 5 * 60 * 1000;
 export const RECONNECT_MS = 5000; // overlay pages retry every 0.7 s while the server is down
 export const PLAN_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
-export const DEFAULT_RECIPE = Object.freeze({ titleCard: true, introOffsetMin: 5, nowPlayingEveryMin: 10, headliner: true });
+export { DEFAULT_RECIPE };
 export const MAX_CUES = 2000;
 const MAX_STEPS = 20;
 const LAST_SLOT_MS = 2 * 60 * 60 * 1000; // now-playing for the last act runs this long at most

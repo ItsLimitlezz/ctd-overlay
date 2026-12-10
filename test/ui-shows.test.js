@@ -189,13 +189,11 @@ test('a TAKEOVER night from nothing: the overlay in no show makes one, quick dat
   const lined = (await call('GET', `/shows/${show.id}`)).body;
   assert.deepEqual(lined.lineup.map(({ startAt, clockGap, clockOverlap, ...s }) => s), [{ time: '22:30', name: 'Manzone' }, { time: '01:00', name: 'VIKKSTAR', headliner: true, logo: vikLogo }, { time: '03:00', name: 'Deecee', closer: true }]);
 
-  // The timeline, built from the lineup.
+  // The timeline built itself from the lineup as it was saved: nothing to press, and the save
+  // says so.
+  assert.ok((await page.eval('[...document.querySelectorAll(".toast span")].map((t) => t.textContent)')).some((t) => /Lineup saved: 3 acts; the timeline follows it\./.test(t)));
   await page.eval('document.querySelector("#tab-timeline").click()');
-  await page.waitFor('[...document.querySelectorAll("[data-view] button")].some((b) => b.textContent === "Build from lineup")', 10000);
-  await click(page, '[data-view] button', 'Build from lineup');
-  await page.waitFor('document.querySelector("dialog[open]")', 5000);
-  await click(page, 'dialog[open] button', 'Build timeline');
-  await page.waitFor('[...document.querySelectorAll(".toast span")].some((t) => t.textContent.startsWith("Timeline built"))', 10000);
+  await page.waitFor('/Built from the lineup/.test(document.querySelector("[data-view]").textContent)', 10000);
   const cues = (await call('GET', `/shows/${show.id}/cues?limit=200`)).body.items;
   assert.ok(cues.some((c) => c.action.name === 'titleCard' && c.action.args?.name === 'Manzone'), 'a title card for each act');
   assert.ok(cues.some((c) => c.action.name === 'headliner'), 'the headliner\'s intro');

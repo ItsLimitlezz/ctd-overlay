@@ -335,10 +335,12 @@ then), or take **Auto** again (it counts from go-live).
    lineups are offered as you type, and a known act's logo comes with its name), **B2B with**, a
    **Logo** uploaded in Media, **Headliner** (the billed act: the Starting Soon card and the
    headliner intro) and **Closer** (whoever plays last). **Sort by time**, then **Save lineup**.
-4. **Timeline → Build from lineup**: who's on and a title card as each act starts (the headliner
-   gets the **Headliner intro** instead), the **Event Intro** 5 minutes into each set, and **Now
-   playing** every 10 minutes. **Build timeline**. Changing the lineup afterwards updates these
-   cues by itself, and nothing that already happened fires again. **More → Re-arm all cues still
+4. **Timeline:** it builds itself from the lineup as soon as you save it: who's on and a title
+   card as each act starts (the headliner gets the **Headliner intro** instead), the **Event
+   Intro** 5 minutes into each set, and **Now playing** every 10 minutes. Adding, moving or
+   removing an act updates these cues, and nothing that already happened fires again. **Build
+   from lineup** changes what it makes (no Event Intro, now playing every 15 minutes…), and **More
+   → Stop building from the lineup** turns it off for this show until you build again. **More → Re-arm all cues still
    to come** brings back cues you skipped or fired early.
 5. **Next week:** **Plans → Plan a date** (**This Saturday** and **Next week**; on a Saturday,
    **Next Saturday** and **In two weeks**), its go-live, and
