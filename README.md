@@ -290,8 +290,9 @@ and so on (see "Several templates in one repository" there).
 A show is the overlays you put on air together: a horizontal and a vertical feed, say. One take
 changes every member's scene at once, and a trigger lands on all of them on the same frame. The
 show carries the night: its date, timezone, go-live time and lineup. Times are written as on the
-poster (`01:00` after midnight belongs to the same night, until the show's day boundary,
-`12:00` by default), and the server turns them into instants, clock changes included.
+poster (`01:00` after midnight belongs to the same night: every time from midnight to noon is
+the night after the show's date, or, for a show that goes live in the morning, from an hour
+before it goes live), and the server turns them into instants, clock changes included.
 
 These commands drive the running platform, so start it first (`npm start`; for the demo, add
 the `--config-dir` it prints, since its config folder is a temporary one):

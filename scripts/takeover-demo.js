@@ -39,19 +39,18 @@ for (const [slug, settings] of [['takeover', {}], ['event', { look: 'event', add
   platform.overlays.create({ slug, template: TEMPLATE, settings });
 }
 
-// A sample night in this machine's timezone: go-live in 3 minutes, a set an hour. The show's day
-// starts six hours before go-live, so every time below falls on it whenever the demo runs.
+// A sample night in this machine's timezone: go-live in 3 minutes, a set an hour. Its date is the
+// night go-live belongs to (09 §9.2: before 06:00, the night of the day before).
 const MIN = 60000;
 const pad = (n) => String(n).padStart(2, '0');
 const local = (t) => { const d = new Date(t); return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }; };
 const goLive = Date.now() + 3 * MIN;
-const dayStart = local(goLive - 6 * 60 * MIN);
+const dayStart = local(local(goLive).time < '06:00' ? goLive - 24 * 60 * MIN : goLive);
 const slot = (offsetMin, name, extra = {}) => ({ time: local(goLive + offsetMin * MIN).time, name, ...extra });
 const show = platform.shows.create({
   name: 'Saturday TAKEOVER',
   overlays: ['takeover', 'event'],
   date: dayStart.date,
-  dayBoundary: dayStart.time,
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   goLive: local(goLive).time,
   lineup: [slot(-60, 'Trapment'), slot(0, 'BIA', { b2b: 'DOLF' }), slot(60, 'VIKKSTAR', { headliner: true }), slot(120, 'UNDERCOVER', { closer: true })],

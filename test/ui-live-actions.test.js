@@ -180,10 +180,12 @@ test('Live, who\'s on: with nobody picked, the act the lineup\'s times are in; N
     return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour === '24' ? '00' : p.hour}:${p.minute}` };
   };
   const now = Date.now();
-  const day = wall(now - 120 * MIN);
+  // The night go-live belongs to (09 §9.2: before 06:00, the night of the day before).
+  const goLive = wall(now - 60 * MIN);
+  const day = goLive.time < '06:00' ? wall(now - 60 * MIN - 24 * 60 * MIN) : goLive;
   const lineup = [{ time: wall(now - 30 * MIN).time, name: 'Opener' }, { time: wall(now + 60 * MIN).time, name: 'Headliner DJ' }, { time: wall(now + 150 * MIN).time, name: 'Closer DJ' }];
   // Made after its go-live: on Auto, with no REC.
-  const made = await api('POST', '/shows', { name: 'Fast test', overlays: ['tk'], date: day.date, timezone: ZONE, dayBoundary: day.time, goLive: wall(now - 60 * MIN).time, lineup });
+  const made = await api('POST', '/shows', { name: 'Fast test', overlays: ['tk'], date: day.date, timezone: ZONE, goLive: goLive.time, lineup });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const id = made.body.id;
   assert.equal((await api('POST', `/shows/${id}/cues/build`, {})).status, 200);

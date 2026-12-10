@@ -327,8 +327,10 @@ then), or take **Auto** again (it counts from go-live).
    before with its lineup and no overlays yet (or the one its twin is in) is offered first, by
    name: **Add it to DPRTMNT Saturday**. If that show's night has passed, the overlay's page says
    so, with **Move it to** its next night.
-2. **Details**, on the show's page: **Date**, **Time zone**, **Day boundary** (`12:00`: an act at
-   1:00 AM still belongs to that night) and **Goes live at**, when the countdown ends. Times are
+2. **Details**, on the show's page: **Date**, **Time zone** and **Goes live at**, when the
+   countdown ends. Acts after midnight belong to the show's night by themselves: on a Friday show,
+   1:00 AM is Saturday 1:00 AM. (A show that goes live in the morning starts its day an hour
+   before it goes live.) Times are
    typed: `9:30 PM`, `21:30`, `9pm` or `2130`. On a phone with a 12-hour clock, `10:30` asks for
    AM or PM instead of guessing. **Save details**.
 3. **Lineup**: **Add an act** for each set, with its **Time**, the **Act** (names from your

@@ -30,7 +30,8 @@ viewers" on stream is worse than showing nothing. *(02 §2.8)*
 
 **H7 · Times before the day boundary belong to the next day.** *Why:* a Friday show with a 1:00
 AM headliner must schedule him for Saturday 1:00 AM; every naive implementation puts him on
-Friday at 1 AM, before doors. *(09 §9.2)*
+Friday at 1 AM, before doors. The boundary is worked out from the go-live (noon, or an hour before
+a morning go-live), so an operator never sets it. *(09 §9.2)*
 
 **H8 · Headliner and closer are different.** *Why:* v0 used "the CLOSER slot" as the headliner;
 on a bill where the closer wasn't the billed act, the event's Starting Soon card showed the wrong

@@ -356,7 +356,8 @@ test('skp import v0: the show, its overlay with the Line clip, the timeline, pla
     // Plans: the 24th in the TAKEOVER look carries the overlay's whole settings (applied, they
     // replace the overlay's), the clip included; the 31st looks like the show, so it carries none.
     const plans = data.timeline.plans.list(show.id);
-    assert.deepEqual(plans.map((p) => [p.date, p.goLive, p.dayBoundary, p.lineup.length]), [['2026-10-24', '22:30', '12:00', 2], ['2026-10-31', '22:00', '12:00', 2]]);
+    assert.deepEqual(plans.map((p) => [p.date, p.goLive, p.lineup.length]), [['2026-10-24', '22:30', 2], ['2026-10-31', '22:00', 2]]);
+    assert.ok(plans.every((p) => p.dayBoundary === undefined), 'a plan carries no day boundary: its go-live gives it');
     assert.deepEqual(plans[0].overlaySettings, { takeover: { venue: SHOW, tickerItems: ['DPRTMNT TAKEOVER', 'DOORS 10:30PM'], lineClip: mediaUrl(clip) } });
     // A plan with the show's own look carries it too: a plan before it would otherwise leave its look on air.
     assert.deepEqual(plans[1].overlaySettings, { takeover: data.overlays.resolve('takeover').doc.data.settings });

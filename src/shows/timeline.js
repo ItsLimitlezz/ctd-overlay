@@ -52,7 +52,7 @@ import { mediaUrl } from '../media/library.js';
 import { jsonBytes, SAVED_BYTES, validateSettings } from '../templates/settings.js';
 import { DEFAULT_RECIPE } from './recipe.js';
 import { ShowError } from './registry.js';
-import { isDate, isTime, resolveTime, showDay } from './time.js';
+import { isDate, isTime, nightBoundary, resolveTime, showDay } from './time.js';
 
 export const TICK_MS = 1000;
 export const GRACE_MS = 5 * 60 * 1000;
@@ -729,10 +729,12 @@ export function createTimeline({ store, shows, overlays, media, connectors, log,
 
   // ---- planned shows (09 §9.6) ---------------------------------------------------------------
   const PLAN_FIELDS = ['goLive', 'dayBoundary', 'lineup'];
-  // When a plan's day starts and ends: in the show's zone and with its boundary as they are now
-  // (the plan's own boundary if it carries one).
+  // When a plan's day starts and ends: in the show's zone as it is now, with the day boundary its
+  // go-live gives (the plan's, else the show's: time.js nightBoundary). dayBoundary is accepted
+  // for older clients and left out (shows.validate).
   function dayOf(plan, show) {
-    return showDay(plan.date, { timezone: show.timezone, dayBoundary: plan.changes.dayBoundary || show.dayBoundary });
+    const goLive = plan.changes.goLive === undefined ? show.goLive : plan.changes.goLive;
+    return showDay(plan.date, { timezone: show.timezone, dayBoundary: nightBoundary(goLive || undefined) });
   }
   // A plan keeps its overlay settings by overlay id, which never changes: an overlay renamed before
   // the day still gets them, and a new one that took the old slug doesn't. They are shown by each

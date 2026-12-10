@@ -32,7 +32,7 @@ import { newId } from '../ids.js';
 import { cleanFollowObs } from '../obs/mapping.js';
 import { ConflictError } from '../store/index.js';
 import { DEFAULT_RECIPE } from './recipe.js';
-import { isDate, isTime, isTimezone, resolveTime } from './time.js';
+import { isDate, isTime, isTimezone, nightBoundary, resolveTime } from './time.js';
 
 export const TRIGGER_LEAD_MS = 250;
 export const LIVE_MS = 12 * 60 * 60 * 1000;
@@ -203,6 +203,9 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
   }
 
   // ---- validation --------------------------------------------------------------------------
+  // A show's day boundary, from when it goes live (time.js nightBoundary).
+  const dayOf = (d) => nightBoundary(d.goLive || undefined);
+
   function clean(input, { partial = false, id } = {}) {
     const out = {};
     const bad = (msg) => { throw new ShowError(msg, 'invalid'); };
@@ -236,15 +239,17 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
       if (!isTimezone(input.timezone)) bad('"timezone" must be an IANA time zone name, such as America/Toronto.');
       out.timezone = new Intl.DateTimeFormat('en-US', { timeZone: input.timezone }).resolvedOptions().timeZone;
     }
-    for (const key of ['dayBoundary', 'goLive']) {
-      if (input[key] === undefined) continue;
-      if (input[key] === null && key === 'goLive') { out.goLive = null; continue; }
-      if (!isTime(input[key])) bad(`"${key}" must be a time, HH:MM.`);
-      out[key] = input[key];
+    // The day boundary is worked out from the go-live (dayOf), never set: one sent (an older
+    // client, the v0 importer) is checked and left out.
+    if (input.dayBoundary !== undefined && !isTime(input.dayBoundary)) bad('"dayBoundary" must be a time, HH:MM.');
+    if (input.goLive !== undefined) {
+      if (input.goLive === null) out.goLive = null;
+      else if (!isTime(input.goLive)) bad('"goLive" must be a time, HH:MM.');
+      else out.goLive = input.goLive;
     }
-    if (!partial && out.dayBoundary === undefined) out.dayBoundary = '12:00';
     if (input.lineup !== undefined) out.lineup = cleanLineup(input.lineup, bad);
     else if (!partial) out.lineup = [];
+    if (!partial) out.dayBoundary = dayOf(out);
     // Follow OBS: its scenes are the members' (those of this change, else the show's).
     if (input.followObs !== undefined) {
       const ids = out.overlays ?? (id && store.get('shows', id)?.data.overlays) ?? [];
@@ -328,6 +333,7 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     const data = clean(patch || {}, { partial: true, id: doc.id });
     const next = { ...doc.data, ...data, editRev: editRev(doc.data) + 1 };
     if (next.goLive === null) delete next.goLive;
+    next.dayBoundary = dayOf(next);
     if (next.followObs === null) delete next.followObs;
     // Who's on follows the act through a lineup edit (an act added above it moves its position),
     // and is cleared if the act is gone.
@@ -688,6 +694,16 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
     return saved;
   }
 
+  // A show saved before the day boundary was worked out (one set by hand in Details): at startup
+  // it gets the one its go-live gives, as its next edit would. It is derived, not an edit: the
+  // show's edit revision (its ETag) stays, and the timeline resolves its times again as it starts.
+  function ownBoundary(doc) {
+    const b = dayOf(doc.data);
+    if (doc.data.dayBoundary === b) return doc;
+    log.info('a show\'s day boundary is now worked out from its go-live', { show: doc.id, name: doc.data.name, was: doc.data.dayBoundary, now: b });
+    return store.put('shows', doc.id, { ...doc.data, dayBoundary: b });
+  }
+
   // At startup: every show's state to its members, standalone scenes back on their overlays, and
   // the timers armed (a return already due happens now). REC is caught up at a go-live that passed
   // while the platform was down, when "auto" was on air then: not one that passed before the show
@@ -696,7 +712,7 @@ export function createShows({ store, bus, overlays, templates, log, now = Date.n
   // (the first scene, REC at a go-live that passed, a return due).
   for (const doc of passive ? [] : all()) {
     try {
-      const cur = firstScene(doc);
+      const cur = firstScene(ownBoundary(doc));
       publish(cur);
       arm(cur, { catchUp: !(cur.data.sceneTakenAt > goLiveOf(cur.data)) });
     } catch (err) {

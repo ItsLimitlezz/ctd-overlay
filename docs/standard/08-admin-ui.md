@@ -252,7 +252,7 @@ edited with the show's If-Match, and each asking before its unsaved edits are dr
   A plan is for a night still to come, so it has no Tonight, and on a show's own weekday its
   picks are **Next Monday** and **In two weeks**. A new show's date follows the time zone chosen
   until it is picked; New show and *Make a show from this overlay* (§8.3) pick the same night.
-- Details' hints say what the form has now (the date, zone, day boundary and go-live being
+- Details' hints say what the form has now (the date, zone and go-live being
   edited): *"When the countdown ends: Sat, Oct 31, 11:00 PM."* An act set before the go-live is
   said, in Details and on its Lineup row (*"Before the show goes live at 10:15 PM: on Auto the
   countdown covers this set."*), never refused.
