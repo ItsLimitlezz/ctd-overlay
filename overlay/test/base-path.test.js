@@ -187,6 +187,12 @@ test('the admin UI in a browser behind the proxy at /studio/: signs in, every re
   for (const route of ['/overlays', '/connections', '/settings/about']) {
     await page.eval(`location.hash = ${JSON.stringify(`#${route}`)}`);
     await page.waitFor(`location.hash.startsWith(${JSON.stringify(`#${route}`)}) && !document.querySelector("[data-view] > .loading")`, 15000);
+    // Connections opens its live events once drawn: wait for that request to reach the proxy
+    // before moving on (it can come a moment after the page shows, more so under load).
+    if (route === '/connections') {
+      const until = Date.now() + 15000;
+      while (!proxy.paths.includes('/studio/api/v1/events') && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    }
   }
   assert.equal(await page.eval('location.pathname'), '/studio/');
   assert.deepEqual(page.problems.slice(before), [], 'no console error or CSP violation');
