@@ -39,7 +39,11 @@ user: no second sign-in, no second setup code. Plan: [docs/PLAN.md](../PLAN.md) 
 Relay signs a header only for a request it forwards to `/studio/` from a signed-in person (its
 session cookie). Before adding it, the proxy strips every incoming `x-relaypro-*` header, every
 `x-skp-*` but Overlay's own two client headers, and Relay's session cookie, so a client can never
-send one itself.
+send one itself. A client's `Connection` header may name hop-by-hop headers for the proxy to drop,
+but never an end-to-end one (`Authorization`, `Cookie`, `Host`, `Origin`, `Content-*`, `If-*`,
+`x-skp-*`, `x-relaypro-*`, `X-Forwarded-*`, `Sec-*` and a few more: `connectionMayDrop` in
+`proxy.ts`), so Overlay always gets the request Relay's sign-in check decided on (a
+`Connection: authorization` can't turn a token request into a cookie one after the check).
 
 Overlay takes a header only when all of these hold; a request with a header that fails any of them
 is refused (`401`), never treated as signed out:
@@ -83,11 +87,41 @@ On when `SKP_RELAY_IDENTITY_FILE` is set (Relay Pro sets it; it requires a loopb
   Sessions of anyone else are refused.
 - **API tokens** keep working: Overlay's (`skp_pat_…`) straight on port 4848 and through Relay at
   `/studio/api/` (Relay passes them on without a sign-in, Overlay checks them; LAN-only as before),
-  and the command line's local token on the machine. A Relay user can make Overlay tokens in the
+  and the command line's local token on the machine. Relay checks only that the header looks like
+  one, so it passes a token request on only to routes that need a token: never to Overlay's setup
+  (`/api/v1/setup`), its sign-in, session and account routes (`/api/v1/auth/…`) or its OpenAPI
+  document, which Overlay serves to anyone. Those need a Relay sign-in (signed out: Relay's `401`);
+  the path is matched as Overlay's router reads it (dot segments resolved, segments
+  percent-decoded: `tokenMayReach` in `routes.ts`). A Relay user can make Overlay tokens in the
   Studio (they are that user's). Relay's own tokens work on Relay's `/api/v1` as before.
 - **The LAN-only rule** (`SKP_EXPOSURE=lan`, Overlay's 403): a request with a valid identity is
   served wherever its client is, since Relay has signed the person in (through the Cloudflare
   tunnel too, section 5). Everything else keeps the rule, requests straight to port 4848 included.
+  "The local network" for a client is RFC 1918, loopback, link-local, carrier-grade NAT (100.64/10)
+  and IPv6 unique-local only (`isLanClient` in `overlay/src/net.js`), for this rule, setup and the
+  break-glass sign-in alike. `0.0.0.0/8`, TEST-NET, `198.18.0.0/15`, multicast, `240.0.0.0/4` and
+  NAT64 (`64:ff9b::/96`) are nobody's LAN, though downloads still never go to them
+  (`isPrivateAddress`, unchanged).
+
+## Tunnel visitors
+
+Through the Cloudflare tunnel (off by default, section 5) cloudflared reaches Relay over loopback,
+on a listener of its own. For the Studio that means:
+
+- **Who the client is.** Relay passes Overlay the visitor's address from Cloudflare's
+  `Cf-Connecting-Ip` (`tunnel/trust.ts`) in `X-Forwarded-For`. A missing or unusable header, or
+  one that names a LAN or loopback address, becomes **`192.0.2.1`** (RFC 5737 TEST-NET-1;
+  `UNKNOWN_TUNNEL_CLIENT`), which Overlay never counts as LAN: an unsigned request from the tunnel
+  (an Overlay token, say) gets Overlay's LAN-only 403, and the break-glass sign-in is refused. It
+  used to be `0.0.0.0`, which Overlay took for "this machine". Chosen over a separate "from the
+  internet" header to Overlay because the address is what Overlay's rules, rate limits and audit
+  log already read, and both halves test the joint (`tunnel/trust.test.ts` loads Overlay's
+  `isLanClient`). Reserved addresses Cloudflare might pass on (`240.0.0.0/4`, `198.18.0.0/15`,
+  NAT64) reach Overlay as they are, and are not LAN there either.
+- **Its scheme.** The browser is on `https://<tunnel hostname>` while cloudflared speaks plain HTTP
+  to Relay: for a tunnel request the proxy takes the client's scheme as `https`, both to match the
+  `Origin` against Relay's own (so the Studio can save) and for `X-Forwarded-Proto` (so the overlay
+  links Overlay builds say `https://`).
 
 ## CSRF: Overlay's `x-skp-csrf` kept
 
@@ -106,12 +140,16 @@ because:
 ## Tests
 
 - Relay (Vitest): `studio/identity.test.ts` (secret file, owner, claims), `studio/routes.test.ts`
-  (sign-in asked for, redirect, 401, Overlay tokens, a client's `x-relaypro-*` stripped, the signed
-  header and its role mapping, streams ended at sign-out), `studio/studio.e2e.test.ts` (the real
-  Overlay: no setup code, the owner with no second sign-in, roles, CSRF, a forged header),
+  (sign-in asked for, redirect, 401, Overlay tokens and the routes they never reach, a client's
+  `x-relaypro-*` stripped, `Connection` never naming end-to-end headers, the tunnel's https, the
+  signed header and its role mapping, streams ended at sign-out), `studio/studio.e2e.test.ts` (the
+  real Overlay: no setup code, the owner with no second sign-in, roles, CSRF, a forged header; through
+  the tunnel listener: a change saves, a token meets the LAN-only rule, no sign-in route for a
+  made-up token), `tunnel/trust.test.ts` (what Relay passes on is never LAN to Overlay),
   `web/src/router.test.ts` (back to the Studio after sign-in).
 - Overlay (`node --test`): `test/relay-identity.test.js` (forged, expired, replayed, misdirected and
-  non-loopback headers; role mapping and the owner; break-glass; tokens; CSRF; the LAN-only rule).
+  non-loopback headers; role mapping and the owner; break-glass, refused from reserved addresses;
+  tokens; CSRF; the LAN-only rule), `test/net-exposure.test.js` (which client addresses are LAN).
 
 ## Open
 

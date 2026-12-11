@@ -27,7 +27,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { BlockList, isIP } from 'node:net';
 import path from 'node:path';
 import { newId } from '../ids.js';
-import { FORWARDING, isPrivateAddress } from '../net.js';
+import { FORWARDING, isLanClient } from '../net.js';
 import { isEncrypted } from '../secrets.js';
 import { cliActor } from './audit.js';
 import { BusyError, createHasher, passwordProblem } from './passwords.js';
@@ -251,7 +251,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
       return { error: 'Your session has ended. Sign in again.', clear: true };
     }
     // Managed mode: only the owner's break-glass session, and only from the local network.
-    if (managed && (user.data.role !== 'owner' || !isPrivateAddress(String(req?.client?.ip ?? '')))) {
+    if (managed && (user.data.role !== 'owner' || !isLanClient(String(req?.client?.ip ?? '')))) {
       return { error: 'Overlay\'s own sign-in is off in Relay Pro: sign in to Relay Pro and open the Studio there.', clear: user.data.role !== 'owner' };
     }
     if (touch && now() - doc.data.lastSeenAt >= TOUCH_MS) store.put('sessions', doc.id, { ...doc.data, lastSeenAt: now() });
@@ -366,7 +366,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     // From this machine or its local network only (07 §7.2), so a stranger who sees the code in a
     // log can't claim an exposed fresh install. In local mode only this machine reaches setup, and
     // lan mode serves its network only: this refuses in public mode (or behind a trusted proxy).
-    if (!isPrivateAddress(String(ip ?? ''))) throw new AuthError('The owner account is made from this machine or its local network: run skp setup on the platform\'s machine, or open the admin UI from the local network.', 'setup-not-local', 403);
+    if (!isLanClient(String(ip ?? ''))) throw new AuthError('The owner account is made from this machine or its local network: run skp setup on the platform\'s machine, or open the admin UI from the local network.', 'setup-not-local', 403);
     const wait = throttle.wait(`setup:${ip}`);
     if (wait) throw new AuthError(`Too many wrong setup codes. Try again in ${Math.ceil(wait / 1000)} s.`, 'throttled', 429, { retryAfterS: Math.ceil(wait / 1000) });
     if (!setup || setup.used || now() >= setup.expiresAt) throw new AuthError('The setup code has expired. Restart the platform for a new one: it is printed in the log.', 'setup-expired', 403);
@@ -396,7 +396,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     const name = typeof username === 'string' ? username.trim().toLowerCase() : '';
     // Managed mode: Relay Pro signs people in. Only the owner, from the local network, as a way in
     // when Relay Pro can't (break-glass); refused before any password is looked at otherwise.
-    if (managed && !isPrivateAddress(String(ip ?? ''))) throw new AuthError(MANAGED_LOGIN, 'managed', 403);
+    if (managed && !isLanClient(String(ip ?? ''))) throw new AuthError(MANAGED_LOGIN, 'managed', 403);
     const keys = [`account:${name}`, `ip:${ip}`];
     const wait = throttle.wait(...keys);
     if (wait) {

@@ -75,7 +75,7 @@ has a port opened. Wire format, auth, reconnect rules and tests: [API.md §12.3]
 
 | Link | Role | Does |
 |---|---|---|
-| **Relay** (`server/src/api/obs-uplink.ts`, route in `v1-obs-socket.ts`, used by `obs-relay.ts`) | Server | Accepts `GET /api/v1/apps/{appId}/obs/uplink` (`obs:write`, the app's own token, subprotocol `ctd-obs-uplink.1`); one uplink per app id; opens a channel per obs-websocket session (`open`/`close` on channel 0); prefers a connected uplink over dialling OBS for phones and Test connection; strips `authentication` from OBS's Hello; pings every 10 s, drops after 30 s silent; never stores anything for it (in memory only) |
+| **Relay** (`server/src/api/obs-uplink.ts`, route in `v1-obs-socket.ts`, used by `obs-relay.ts`) | Server | Accepts `GET /api/v1/apps/{appId}/obs/uplink` (`obs:write`, the app's own token, subprotocol `ctd-obs-uplink.1`); one uplink per app id and one per token (a new one replaces the old: 4300), at most `UPLINK_MAX_UPLINKS` (4) in all (`429` before the upgrade, 4304 after); frames from the plugin up to 64 MB only while a session is open on it (and 5 s after), else 1 MB; a frame for a channel never opened or a control message over 64 KB closes it (4302); opens a channel per obs-websocket session (`open`/`close` on channel 0); prefers a connected uplink over dialling OBS for phones and Test connection (a profile's phone: that profile's plugin or an every-profile one; an every-profile phone and Test connection: an every-profile or the default profile's plugin only); strips `authentication` from OBS's Hello; pings every 10 s, drops after 30 s silent; never stores anything for it (in memory only) |
 | **CTD OBS plugin** (CTD OBS repo, its owner) | Client | Dials out and keeps the uplink open with backoff; per channel connects to OBS on 127.0.0.1, answers OBS's challenge with the password from OBS's own config, passes every other message unchanged; stops sending its password in `PUT …/obs-websocket` |
 | **CTD Live mobile** | Unchanged | `/api/v1/obs/socket` as before; can't tell uplink from dial-in |
 
@@ -108,7 +108,7 @@ the admin UI's view of it (additive).
 | `guest-route:<routeId>` | `streamKey` | A guest feed route's custom server stream key (v1.17, docs/GUEST-FEEDS.md → Routing); write-only |
 | `obs-webhook:<profileId>` | `webhook` | JSON `{ secret, createdAt, createdBy }`: the profile's OBS webhook secret (Relay Pro §3, docs/API.md §20.1); deleted with the profile |
 | `tunnel` | `token` | The Cloudflare tunnel token set in Settings → Remote access (Relay Pro §5, `server/src/tunnel/`); write-only. `TUNNEL_TOKEN` wins over it |
-| `srt` | `passphrase` | The server's SRT passphrase (API 1.22, docs/SRT.md → Encryption, `server/src/media/srt-encryption.ts`): 32 base64url characters, generated on first use; returned only to admins and in SRT addresses, never logged |
+| `srt` | `passphrase` | The server's SRT passphrase (API 1.22, docs/SRT.md → Encryption, `server/src/media/srt-encryption.ts`): 32 base64url characters, generated on first use; never logged. Not admin-only: it is in every SRT/SRTLA address Relay hands out (one per install, for sending and reading), so admins, `ingest:read` and `system:admin` tokens, guests given a guest feed's address and SRT pull-link holders all have it (docs/SECURITY.md → SRT) |
 
 Deleting an account must delete scopes `account:<id>` and `browser:<id>`; deleting a destination deletes `destination:<id>`.
 

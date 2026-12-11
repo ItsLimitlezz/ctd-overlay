@@ -7,6 +7,7 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,10 +26,27 @@ import { createPlatformRegistry } from '../platforms/registry.js';
 import { createSecretBox } from '../security/secretbox.js';
 import type { AppServices, Repos } from '../services.js';
 import { SESSION_COOKIE } from '../../../shared/api.js';
+import { createLanHandler } from '../api/lan.js';
+import { createTunnelListener } from '../tunnel/listener.js';
 import { bindStudio, createStudio, type Studio } from './index.js';
 import { freePort, waitFor } from './test-helpers.js';
 
 const OVERLAY_DIR = path.resolve(process.cwd(), '..', 'overlay');
+
+/** A request with its path and Host exactly as written (fetch resolves dot segments and sets Host itself). */
+function raw(port: number, p: string, opts: { method?: string; headers?: http.OutgoingHttpHeaders; body?: string } = {}): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: p, method: opts.method ?? 'GET', headers: opts.headers }, (res) => {
+      let body = '';
+      res.on('data', (d) => {
+        body += d;
+      });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+    });
+    req.on('error', reject);
+    req.end(opts.body);
+  });
+}
 const skip = process.env.SKIP_STUDIO_E2E === '1' || !fs.existsSync(path.join(OVERLAY_DIR, 'src', 'main.js'));
 
 describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
@@ -149,6 +167,60 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
 
     // The secret Overlay checks with: Relay's file, 0600.
     expect(fs.statSync(studio.identity.file).mode & 0o777).toBe(0o600);
+  });
+
+  it('through the Cloudflare tunnel: the Studio saves; an Overlay token from the internet meets Overlay\'s LAN-only rule; a made-up one reaches no sign-in', async () => {
+    const tunnel = createTunnelListener({ port: 0, handler: () => createLanHandler(app), log: pino({ level: 'silent' }) });
+    const tport = await tunnel.listen();
+    try {
+      const host = 'relay.example.com'; // the tunnel's hostname: cloudflared passes it on, over plain HTTP
+      const cookie = signIn('tess', 'admin');
+      const viaTunnel = (method: string, p: string, headers: http.OutgoingHttpHeaders = {}, body?: string) => raw(tport, p, { method, headers: { host, ...headers }, body });
+      const session = await viaTunnel('GET', '/studio/api/v1/auth/session', { cookie });
+      expect(session.status, session.body).toBe(200);
+      const { csrf } = JSON.parse(session.body) as { csrf: string };
+      // The browser is on https://relay.example.com: its Origin is Relay's own there, so a change saves.
+      const saved = await viaTunnel('PUT', '/studio/api/v1/auth/preferences', { cookie, origin: `https://${host}`, 'x-skp-csrf': csrf, 'content-type': 'application/json' }, JSON.stringify({ theme: 'light' }));
+      expect(saved.status, saved.body).toBe(200);
+      // Another site's page still can't.
+      const evil = await viaTunnel('PUT', '/studio/api/v1/auth/preferences', { cookie, origin: 'https://evil.example', 'x-skp-csrf': csrf, 'content-type': 'application/json' }, JSON.stringify({ theme: 'dark' }));
+      expect(evil.status).toBe(403);
+
+      // An Overlay token works from the LAN, but a tunnel visitor is the internet to Overlay: with
+      // no Cloudflare header (Relay's stand-in address) or a reserved one, Overlay's 403.
+      const made = await raw(Number(new URL(url).port), '/studio/api/v1/tokens', { method: 'POST', headers: { cookie, 'x-skp-csrf': csrf, origin: url, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Stream Deck', scopes: ['overlays:read'] }) });
+      expect(made.status, made.body).toBe(201);
+      const bearer = { authorization: `Bearer ${(JSON.parse(made.body) as { token: string }).token}` };
+      expect((await fetch(`${url}/studio/api/v1/overlays`, { headers: bearer })).status).toBe(200);
+      for (const cf of [{}, { 'cf-connecting-ip': '240.0.0.1' }, { 'cf-connecting-ip': '0.0.0.0' }, { 'cf-connecting-ip': '198.51.100.7' }]) {
+        const res = await viaTunnel('GET', '/studio/api/v1/overlays', { ...bearer, ...cf });
+        expect(res.status, JSON.stringify(cf)).toBe(403);
+        expect(res.body).toMatch(/local network only/);
+      }
+      // A made-up token gets nowhere near Overlay's sign-in or setup.
+      for (const p of ['/studio/api/v1/auth/login', '/studio/api/v1/setup']) {
+        const res = await viaTunnel('POST', p, { authorization: 'Bearer skp_pat_made-up', 'content-type': 'application/json' }, JSON.stringify({ username: 'juan', password: 'x'.repeat(16) }));
+        expect(res.status, p).toBe(401);
+        expect(JSON.parse(res.body), p).toEqual({ error: 'Not logged in', code: 'unauthenticated' });
+      }
+    } finally {
+      await tunnel.close();
+    }
+  });
+
+  it('the admin UI keeps its security headers on a path that only looks like an overlay page\'s, on Overlay\'s port and through Relay', async () => {
+    const cookie = signIn('ivy', 'operator');
+    const relayPort = Number(new URL(url).port);
+    for (const [port, p, headers] of [
+      [studio.config.port, '/o/%2e%2e/', {}],
+      [studio.config.port, '/sdk/%2E%2E/', {}],
+      [relayPort, '/studio/o/%2e%2e/', { cookie }],
+    ] as const) {
+      const res = await raw(port, p, { headers });
+      expect(res.status, p).toBe(200);
+      expect(res.body, p).toContain('<title>CTD Overlay</title>');
+      expect(res.headers['content-security-policy'], p).toContain("frame-ancestors 'none'");
+    }
   });
 
   it('serves /o/ at the root, and Relay\'s /healthz says the Studio runs', async () => {

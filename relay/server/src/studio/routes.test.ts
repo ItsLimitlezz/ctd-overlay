@@ -22,8 +22,9 @@ import type { User } from '../../../shared/types.js';
 import type { AppServices, AuthSessionRecord } from '../services.js';
 import { createStudioIdentity, IDENTITY_HEADER, type IdentityClaims } from './identity.js';
 import { bindStudio, type Studio } from './index.js';
-import { upstreamHeaders, withoutRelayCookie } from './proxy.js';
-import studioRoutes, { carriesOverlayToken, normalizedTarget, setStudioStreamRecheckMs } from './routes.js';
+import { markTunnelRequest } from '../tunnel/trust.js';
+import { connectionMayDrop, isRelayOrigin, upstreamHeaders, withoutRelayCookie } from './proxy.js';
+import studioRoutes, { carriesOverlayToken, normalizedTarget, setStudioStreamRecheckMs, tokenMayReach } from './routes.js';
 import type { StudioStatus } from './supervisor.js';
 import { freePort, waitFor } from './test-helpers.js';
 
@@ -141,6 +142,8 @@ async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; u
   app.decorateRequest('user', null);
   app.decorateRequest('authSession', null);
   app.addHook('onRequest', async (req) => {
+    // The stand-in for Relay's tunnel listener (tunnel/listener.ts), which marks what it accepts.
+    if (req.headers['x-test-tunnel'] === '1') markTunnelRequest(req.raw);
     if (user) {
       (req as unknown as { cookies: Record<string, string> }).cookies = { ctd_session: 'relay-session' };
       req.user = user;
@@ -262,6 +265,38 @@ describe('studio proxy', () => {
     expect(h['x-custom'], 'named in Connection: hop-by-hop').toBeUndefined();
   });
 
+  it('through the Cloudflare tunnel the client\'s scheme is https: Origin matched as https, X-Forwarded-Proto https', async () => {
+    // cloudflared speaks plain HTTP to Relay's tunnel listener, while the browser is on https://.
+    const host = new URL(url).host;
+    await raw(url, '/studio/api/v1/x', { method: 'POST', headers: { 'x-test-tunnel': '1', origin: `https://${host}`, 'content-type': 'application/json' }, body: '{}' });
+    let h = seen.at(-1)!.headers;
+    expect(h.origin).toBe(`http://127.0.0.1:${upstreamPort}`);
+    expect(h['x-forwarded-proto']).toBe('https');
+    // The tunnel's plain-http Origin is not Relay's own there (a page on http:// isn't the Studio's).
+    await raw(url, '/studio/api/v1/x', { method: 'POST', headers: { 'x-test-tunnel': '1', origin: `http://${host}`, 'content-type': 'application/json' }, body: '{}' });
+    h = seen.at(-1)!.headers;
+    expect(h.origin).toBe(`http://${host}`);
+    expect(h['x-forwarded-proto']).toBe('https');
+    // Off the tunnel, as before.
+    await raw(url, '/studio/api/v1/x', { method: 'POST', headers: { origin: `https://${host}`, 'content-type': 'application/json' }, body: '{}' });
+    expect(seen.at(-1)!.headers.origin).toBe(`https://${host}`);
+    expect(seen.at(-1)!.headers['x-forwarded-proto']).toBe('http');
+  });
+
+  it('a Connection header never strips end-to-end headers (the cookie, the CSRF token, the body\'s type)', async () => {
+    await raw(url, '/studio/api/v1/x', {
+      method: 'POST',
+      headers: { cookie: 'skp_session=overlay', 'x-skp-csrf': 'csrf-token', 'content-type': 'application/json', 'if-match': '"3"', 'x-custom': 'dropped', connection: 'keep-alive, cookie, x-skp-csrf, content-type, if-match, origin, host, x-custom' },
+      body: '{}',
+    });
+    const h = seen.at(-1)!.headers;
+    expect(h.cookie).toBe('skp_session=overlay');
+    expect(h['x-skp-csrf']).toBe('csrf-token');
+    expect(h['content-type']).toBe('application/json');
+    expect(h['if-match']).toBe('"3"');
+    expect(h['x-custom']).toBeUndefined();
+  });
+
   it('leaves a cross-site Origin as it was, for Overlay to refuse', async () => {
     await fetch(`${url}/studio/api/v1/x`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{}' });
     expect(seen.at(-1)!.headers.origin).toBe('https://evil.example');
@@ -380,6 +415,41 @@ describe('studio proxy: one sign-in (Relay Pro §2)', () => {
       await app.close();
     }
     expect(carriesOverlayToken({ headers: { authorization: 'Bearer skp_pat_x' } }, '/api/v1/x')).toBe(true);
+  });
+
+  it('a token alone never reaches Overlay\'s setup, sign-in, session or account routes: they need a Relay sign-in', async () => {
+    const { app, url } = await relay({ user: null });
+    try {
+      const token = { authorization: 'Bearer skp_pat_made-up', 'content-type': 'application/json' };
+      for (const [method, p] of [
+        ['POST', '/studio/api/v1/auth/login'],
+        ['POST', '/studio/api/v1/setup'],
+        ['GET', '/studio/api/v1/setup'],
+        ['GET', '/studio/api/v1/auth/session'],
+        ['POST', '/studio/api/v1/auth/logout'],
+        ['POST', '/studio/api/v1/auth/password'],
+        ['GET', '/studio/api/v1/openapi.json'],
+        // Spelled the way Overlay's router decodes it, or with its dot segments.
+        ['POST', '/studio/api/v1/%61uth/login'],
+        ['POST', '/studio/api/v1/%73etup?x=1'],
+        ['POST', '/studio/api/v1/overlays/../auth/login'],
+      ] as const) {
+        const res = await raw(url, p, { method, headers: token, body: method === 'POST' ? '{}' : undefined });
+        expect(res.status, `${method} ${p}`).toBe(401);
+        expect(JSON.parse(res.body), p).toEqual({ error: 'Not logged in', code: 'unauthenticated' });
+      }
+      // A connection-header trick can't take Authorization off after the check: Overlay gets it.
+      const res = await raw(url, '/studio/api/v1/overlays', { headers: { authorization: 'Bearer skp_pat_made-up', cookie: 'skp_session=overlay', connection: 'authorization' } });
+      expect(res.status).toBe(200);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]!.headers.authorization).toBe('Bearer skp_pat_made-up');
+    } finally {
+      await app.close();
+    }
+    expect(tokenMayReach('/api/v1/overlays?x=1')).toBe(true);
+    expect(tokenMayReach('/api/v1/tokens')).toBe(true);
+    expect(tokenMayReach('/api/v1/authors')).toBe(true);
+    for (const p of ['/api/v1/auth', '/api/v1/auth/totp/enroll', '/api/v1/setup?x', '/api/v1/a%75th/login', '/api/v1/%zz', '/ui/x', '/']) expect(tokenMayReach(p), p).toBe(false);
     expect(carriesOverlayToken({ headers: { authorization: 'Bearer skp_pat_x' } }, '/ui/x')).toBe(false);
   });
 
@@ -445,7 +515,6 @@ describe('studio proxy: Overlay down, Studio off, none bound', () => {
     const { app, url } = await relay({ port: await freePort(), status: { ...running, state: 'restarting', restarts: 3, pid: null } });
     try {
       for (const p of ['/studio/', '/studio/api/v1/system/health', '/o/diag?key=k']) {
-        console.log('DBG get', p);
         const res = await fetch(`${url}${p}`);
         expect(res.status, p).toBe(502);
         expect(res.headers.get('content-type')).toMatch(/^application\/json/);
@@ -454,13 +523,10 @@ describe('studio proxy: Overlay down, Studio off, none bound', () => {
         expect(body.error).toMatch(/can't be reached right now \(restarting\)\. Streaming is not affected/);
       }
       // A body sent to it is read and dropped: the connection stays usable.
-      console.log('DBG post');
       const post = await fetch(`${url}/studio/api/v1/media`, { method: 'POST', body: Buffer.alloc(200_000) });
       expect(post.status).toBe(502);
-      console.log('DBG posted');
     } finally {
       await app.close();
-      console.log('DBG closed');
     }
   });
 
@@ -498,6 +564,23 @@ describe('proxy helpers', () => {
   it('upstreamHeaders adds studioRequestHeaders last', () => {
     const h = upstreamHeaders({ headers: { 'x-relaypro-identity': 'forged' }, ip: '192.0.2.5', host: 'overlay.example.com', protocol: 'https' }, { host: '127.0.0.1', port: 4848 }, null, { 'X-Relaypro-Identity': 'signed' });
     expect(h).toEqual({ host: '127.0.0.1:4848', 'x-forwarded-for': '192.0.2.5', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'overlay.example.com', 'x-relaypro-identity': 'signed' });
+  });
+
+  it('isRelayOrigin: scheme and host, with or without the default port', () => {
+    expect(isRelayOrigin('https://relay.example.com', 'https', 'relay.example.com')).toBe(true);
+    expect(isRelayOrigin('https://relay.example.com:443', 'https', 'relay.example.com')).toBe(true);
+    expect(isRelayOrigin('https://relay.example.com', 'https', 'relay.example.com:443')).toBe(true);
+    expect(isRelayOrigin('https://RELAY.example.com', 'https', 'relay.example.com')).toBe(true);
+    expect(isRelayOrigin('http://relay.example.com', 'https', 'relay.example.com')).toBe(false);
+    expect(isRelayOrigin('https://relay.example.com:8443', 'https', 'relay.example.com')).toBe(false);
+    expect(isRelayOrigin('https://relay.example.com.evil.example', 'https', 'relay.example.com')).toBe(false);
+    expect(isRelayOrigin('null', 'https', 'relay.example.com')).toBe(false);
+    expect(isRelayOrigin('not a url', 'https', 'relay.example.com')).toBe(false);
+  });
+
+  it('connectionMayDrop: custom headers yes, end-to-end ones never', () => {
+    expect(connectionMayDrop('x-custom')).toBe(true);
+    for (const h of ['authorization', 'cookie', 'host', 'origin', 'content-type', 'content-length', 'if-match', 'x-skp-csrf', 'x-skp-filename', 'x-forwarded-for', 'x-relaypro-identity']) expect(connectionMayDrop(h), h).toBe(false);
   });
 
   it('normalizedTarget resolves dot segments and refuses what isn\'t a path', () => {

@@ -8,7 +8,8 @@
 // Overlay with Relay's signed identity header (identity.ts) and Overlay takes the person as its
 // user. Not signed in: a page load goes to Relay's sign-in (/login?next=/studio/…), anything else
 // gets Relay's 401. One exception: Overlay's own API tokens (Authorization: Bearer skp_pat_…) on
-// /studio/api/, which Overlay checks itself (its tokens keep working, at its LAN-only rule).
+// /studio/api/, which Overlay checks itself (its tokens keep working, at its LAN-only rule), but
+// never on Overlay's setup, sign-in, session and account routes (tokenMayReach).
 // /o/, /sdk/ and /media/ are never asked for a sign-in: overlay URLs carry their own keys.
 
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
@@ -24,10 +25,32 @@ export function setStudioStreamRecheckMs(ms: number): void {
   streamRecheckMs = ms;
 }
 
+/**
+ * Overlay's API routes a token alone never reaches through Relay: the ones Overlay serves to anyone
+ * (setup, sign-in, its OpenAPI document) and its own session and account routes (`/api/v1/auth/…`),
+ * which are Relay's business in Relay Pro. A made-up `skp_pat_` would otherwise take a stranger
+ * past Relay's sign-in to them. Matched on the path's segments as Overlay's router sees them
+ * (percent-decoded, case as it is: overlay/src/http/server.js).
+ */
+const SIGN_IN_ONLY = new Set(['setup', 'auth', 'openapi.json']);
+
+/** Whether a token alone may take this upstream path (its query aside) to Overlay: under /api/, and not one of SIGN_IN_ONLY. */
+export function tokenMayReach(upstreamPath: string): boolean {
+  const pathname = upstreamPath.split('?')[0]!;
+  let segments: string[];
+  try {
+    segments = pathname.split('/').slice(1).map((s) => decodeURIComponent(s));
+  } catch {
+    return false;
+  }
+  if (segments[0] !== 'api') return false;
+  return !(segments[1] === 'v1' && SIGN_IN_ONLY.has(segments[2] ?? ''));
+}
+
 /** Overlay's own API token on its API (Overlay checks it; never the command line's local token, which works only on Overlay's machine). */
 export function carriesOverlayToken(req: Pick<FastifyRequest, 'headers'>, upstreamPath: string): boolean {
   const authz = req.headers.authorization;
-  return upstreamPath.startsWith('/api/') && typeof authz === 'string' && /^Bearer\s+skp_pat_\S+\s*$/i.test(authz);
+  return tokenMayReach(upstreamPath) && typeof authz === 'string' && /^Bearer\s+skp_pat_\S+\s*$/i.test(authz);
 }
 
 /** A browser loading a page (not a script's request): it is sent to Relay's sign-in. */

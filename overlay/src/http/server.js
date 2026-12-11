@@ -21,7 +21,19 @@ const ADMIN_HEADERS = {
   'referrer-policy': 'same-origin',
 };
 const HSTS = 'max-age=31536000';
-const overlayFacing = (rawUrl) => /^\/(o|sdk|media)\//.test(rawUrl || '');
+// Whether a request is for an overlay page, the SDK or media, decided on the path as handle()
+// routes it (dot segments resolved, segments percent-decoded), never on the raw URL:
+// "/o/%2e%2e/" is the admin UI at "/", and gets the admin headers.
+const OVERLAY_FACING = new Set(['o', 'sdk', 'media']);
+function overlayFacing(rawUrl) {
+  let segments;
+  try {
+    segments = new URL(rawUrl || '/', 'http://localhost').pathname.split('/').slice(1).map((s) => decodeURIComponent(s));
+  } catch {
+    return false;
+  }
+  return segments.length >= 2 && OVERLAY_FACING.has(segments[0]);
+}
 
 // Routes: { method, path: '/a/:param/b', handler({ req, res, params, url }), close() }. A final `*`
 // segment matches one or more remaining segments, joined with "/" in params['*']. The optional

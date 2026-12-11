@@ -16,7 +16,7 @@ import { DIAG, defer, memoryLogger, tempDir } from './helpers.js';
 
 const PASSWORD = 'correct horse battery staple';
 const PREFIX = '/studio';
-const CLIENT = '192.0.2.10'; // the person, on the proxy's network (TEST-NET-1 counts as local)
+const CLIENT = '192.168.1.10'; // the person, on the proxy's network
 
 function config(t, env = {}) {
   const root = tempDir(t);
@@ -57,6 +57,19 @@ async function proxyTo(t, platform, { prefix = PREFIX } = {}) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   defer(t, () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
   return { url: `http://127.0.0.1:${server.address().port}`, paths };
+}
+
+// A GET with the path exactly as written (fetch would resolve its dot segments).
+function rawRequest(base, rawPath) {
+  const u = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: u.hostname, port: u.port, path: rawPath, method: 'GET' }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
 }
 
 test('SKP_BASE_PATH: a path like /studio, with a trusted proxy to serve it; none by default', (t) => {
@@ -113,6 +126,14 @@ test('through the proxy at /studio/: the UI, its files, setup and the API; overl
   }
   assert.doesNotMatch(html, /"\/ui\//, 'nothing at the root\'s /ui/');
 
+  // A path that looks like an overlay page's but is the admin UI once routed, passed on by a proxy
+  // as it was written: the admin headers, decided on the routed path.
+  for (const p of ['/o/%2e%2e/', '/studio/o/%2e%2e/', '/media/%2E%2E/ui/app.js']) {
+    const res = await rawRequest(proxy.url, p);
+    assert.equal(res.status, 200, p);
+    assert.match(res.headers['content-security-policy'] ?? '', /frame-ancestors 'none'/, p);
+  }
+
   // Setup through the proxy: the client is the one the proxy names, on its network.
   const made = await fetch(`${proxy.url}/studio/api/v1/setup`, { method: 'POST', headers: { origin: proxy.url, 'content-type': 'application/json' }, body: JSON.stringify({ code: platform.auth.setupCode, username: 'juan', password: PASSWORD }) });
   assert.equal(made.status, 201);
@@ -166,6 +187,12 @@ test('the admin UI in a browser behind the proxy at /studio/: signs in, every re
   for (const route of ['/overlays', '/connections', '/settings/about']) {
     await page.eval(`location.hash = ${JSON.stringify(`#${route}`)}`);
     await page.waitFor(`location.hash.startsWith(${JSON.stringify(`#${route}`)}) && !document.querySelector("[data-view] > .loading")`, 15000);
+    // Connections opens its live events once drawn: wait for that request to reach the proxy
+    // before moving on (it can come a moment after the page shows, more so under load).
+    if (route === '/connections') {
+      const until = Date.now() + 15000;
+      while (!proxy.paths.includes('/studio/api/v1/events') && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    }
   }
   assert.equal(await page.eval('location.pathname'), '/studio/');
   assert.deepEqual(page.problems.slice(before), [], 'no console error or CSP violation');

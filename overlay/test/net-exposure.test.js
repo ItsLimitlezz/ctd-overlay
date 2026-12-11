@@ -12,7 +12,7 @@ import path from 'node:path';
 import { openData, startPlatform } from '../src/app.js';
 import { run } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
-import { clientOf, isPrivateAddress, liveMachineNames, pinnedFetch } from '../src/net.js';
+import { clientOf, isLanClient, isPrivateAddress, liveMachineNames, pinnedFetch } from '../src/net.js';
 import { createSecrets, loadMasterKey, rotateMasterKey, writeKeyFile } from '../src/secrets.js';
 import { openStore } from '../src/store/index.js';
 import { DIAG, defer, FIXTURE_TEMPLATES, memoryLogger, signedIn, tempDir } from './helpers.js';
@@ -45,6 +45,36 @@ test('private addresses: 192.0.0.0/24 and 192.0.2.0/24 only, and IPv4-mapped IPv
   }
   for (const ip of ['192.0.78.9', '192.0.32.8', '192.0.64.1', '192.0.255.1', '8.8.8.8', '::ffff:808:808', '2606:4700::1111', 'unknown']) {
     assert.equal(isPrivateAddress(ip), false, ip);
+  }
+});
+
+// Not LAN, whatever isPrivateAddress (where downloads never go) says: nobody's local network, and
+// what Relay Pro sends for a tunnel visitor it can't name (192.0.2.1) or passes on as it is.
+const NOT_LAN = ['0.0.0.0', '0.1.2.3', '192.0.2.1', '192.0.0.8', '198.18.0.1', '198.19.255.1', '240.0.0.1', '255.255.255.255', '224.0.0.1',
+  '64:ff9b::c000:201', '64:ff9b::a00:1', '::', '::7f00:1', 'fc::1', 'fe8::1', 'ff02::1', '203.0.113.9', '2001:db8::1', '::ffff:0.0.0.0', 'unknown', ''];
+
+test('LAN clients: RFC 1918, loopback, link-local, CGNAT and ULA only; downloads stay as strict as they were', () => {
+  for (const ip of ['10.0.0.5', '172.16.1.1', '172.31.255.1', '192.168.1.1', '127.0.0.1', '169.254.1.1', '100.64.0.1', '100.127.255.1', '::1', '0:0:0:0:0:0:0:1', 'fe80::1', 'fe80::1%eth0', 'febf::1', 'fd00::1', 'FC00::2', '::ffff:192.168.1.5', '::ffff:c0a8:105']) {
+    assert.equal(isLanClient(ip), true, ip);
+  }
+  for (const ip of NOT_LAN) assert.equal(isLanClient(ip), false, ip);
+  for (const ip of ['172.32.0.1', '100.128.0.1', '8.8.8.8']) assert.equal(isLanClient(ip), false, ip);
+  // The outbound block is unchanged: these are still never downloaded from.
+  for (const ip of ['0.0.0.0', '192.0.2.1', '198.18.0.1', '240.0.0.1', '64:ff9b::a00:1', '224.0.0.1']) assert.equal(isPrivateAddress(ip), true, ip);
+});
+
+test('lan mode, setup and break-glass: a client at a reserved address (Relay Pro\'s unnamed tunnel visitor) is outside', async (t) => {
+  const { platform } = await start(t, { SKP_EXPOSURE: 'lan', SKP_HOST: '127.0.0.1', SKP_TRUST_PROXY: '127.0.0.1' });
+  const via = (client) => fetch(`${platform.url}/api/v1/setup`, { headers: { 'x-forwarded-for': client } }).then((r) => r.status);
+  for (const ip of ['0.0.0.0', '192.0.2.1', '198.18.0.1', '240.0.0.1', '[64:ff9b::a00:1]']) assert.equal(await via(ip), 403, ip);
+  assert.equal(await via('192.168.1.10'), 200);
+  // Setup from such an address (public mode lets it reach the route): not from the local network.
+  const { platform: pub } = await start(t, { SKP_EXPOSURE: 'public', SKP_HOST: '127.0.0.1', SKP_TRUST_PROXY: '127.0.0.1', SKP_PUBLIC_URL: 'https://overlay.example.com' });
+  const setup = (client) => fetch(`${pub.url}/api/v1/setup`, { method: 'POST', headers: { 'x-forwarded-for': client, 'x-forwarded-proto': 'https', 'content-type': 'application/json' }, body: JSON.stringify({ code: pub.auth.setupCode, username: 'juan', password: 'correct horse battery staple' }) });
+  for (const ip of ['0.0.0.0', '192.0.2.1']) {
+    const res = await setup(ip);
+    assert.equal(res.status, 403, ip);
+    assert.equal((await res.json()).type, 'https://skp.dev/errors/setup-not-local', ip);
   }
 });
 

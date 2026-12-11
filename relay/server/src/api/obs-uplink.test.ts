@@ -12,7 +12,18 @@ import { isLanUpgradePath } from '../tls/http-listener.js';
 import { createTunnelListener, type TunnelListener } from '../tunnel/listener.js';
 import { createLanHandler } from './lan.js';
 import { OBS_RELAY_CLOSE, OBS_SUBPROTOCOL, obsAuthString, obsRelayFor } from './obs-relay.js';
-import { cleanReason, frame, OBS_UPLINK_SUBPROTOCOL, ObsUplinks, splitFrame, UPLINK_CLOSE } from './obs-uplink.js';
+import { DEFAULT_PROFILE_ID } from '../../../shared/types.js';
+import {
+  cleanReason,
+  frame,
+  OBS_UPLINK_SUBPROTOCOL,
+  ObsUplinks,
+  splitFrame,
+  UPLINK_CLOSE,
+  UPLINK_IDLE_FRAME_BYTES,
+  UPLINK_MAX_FRAME_BYTES,
+  UPLINK_MAX_UPLINKS,
+} from './obs-uplink.js';
 import { createTestApi, type TestApi } from './test-helpers.js';
 
 type Msg = { op: number; d: Record<string, unknown> };
@@ -468,6 +479,126 @@ describe('GET /api/v1/apps/{appId}/obs/uplink', () => {
   });
 });
 
+describe('what one token can hold (memory)', () => {
+  it('one live uplink per token: a second app id of the same token replaces the first (4300)', async () => {
+    const relay = obsRelayFor(t.services);
+    expect((await register(pluginToken, 'ctd-obs-plugin-second', 'Second PC')).statusCode).toBe(200);
+    const first = plugin();
+    await first.welcomed();
+    const second = plugin({ url: uplinkUrl(port, 'ctd-obs-plugin-second') });
+    await second.welcomed();
+    expect(await first.closed).toEqual({ code: UPLINK_CLOSE.replaced, reason: expect.stringContaining('same token') });
+    expect(relay.uplinks.list().map((u) => u.owner.appId)).toEqual(['ctd-obs-plugin-second']);
+  });
+
+  it(`at most ${UPLINK_MAX_UPLINKS} uplinks at once: the next is refused (429) until one goes; a reconnect replaces its own`, async () => {
+    const relay = obsRelayFor(t.services);
+    const tokens = [pluginToken];
+    for (let i = 1; i < UPLINK_MAX_UPLINKS + 1; i++) {
+      const token = t.token(['apps:write', 'obs:write'], `plugin ${i}`);
+      expect((await register(token, `ctd-obs-plugin-pc${i}`, `PC ${i}`)).statusCode).toBe(200);
+      tokens.push(token);
+    }
+    const url = (i: number) => (i === 0 ? uplinkUrl() : uplinkUrl(port, `ctd-obs-plugin-pc${i}`));
+    const up: FakePlugin[] = [];
+    for (let i = 0; i < UPLINK_MAX_UPLINKS; i++) {
+      up.push(plugin({ token: tokens[i]!, url: url(i) }));
+      await up[i]!.welcomed();
+    }
+    expect(relay.uplinks.list()).toHaveLength(UPLINK_MAX_UPLINKS);
+    expect(await plugin({ token: tokens[UPLINK_MAX_UPLINKS]!, url: url(UPLINK_MAX_UPLINKS) }).rejected).toBe(429);
+    // The same plugin reconnecting takes its own place.
+    const again = plugin({ token: tokens[0]!, url: url(0) });
+    await again.welcomed();
+    expect((await up[0]!.closed).code).toBe(UPLINK_CLOSE.replaced);
+    // One goes: there is room again.
+    up[1]!.ws.close(1000);
+    await until(() => relay.uplinks.list().length === UPLINK_MAX_UPLINKS - 1);
+    await plugin({ token: tokens[UPLINK_MAX_UPLINKS]!, url: url(UPLINK_MAX_UPLINKS) }).welcomed();
+    expect(relay.uplinks.list()).toHaveLength(UPLINK_MAX_UPLINKS);
+  });
+
+  it('accept() itself refuses past the cap (4304), for an upgrade that raced the check', async () => {
+    const uplinks = new ObsUplinks({ log: pino({ level: 'silent' }) });
+    const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise((r) => server.once('listening', r));
+    let n = 0;
+    server.on('connection', (ws) => {
+      n++;
+      uplinks.accept(ws, { appId: `p${n}`, tokenId: `t${n}`, name: 'P', profileId: null });
+    });
+    const sockets: FakePlugin[] = [];
+    for (let i = 0; i <= UPLINK_MAX_UPLINKS; i++) {
+      sockets.push(new FakePlugin(`ws://127.0.0.1:${(server.address() as AddressInfo).port}`, 'x', obs));
+      plugins.push(sockets[i]!);
+      await sockets[i]!.opened;
+    }
+    expect((await sockets[UPLINK_MAX_UPLINKS]!.closed).code).toBe(UPLINK_CLOSE.full);
+    await until(() => uplinks.list().length === UPLINK_MAX_UPLINKS);
+    uplinks.closeAll();
+    await new Promise((r) => server.close(() => r(undefined)));
+  });
+
+  it('frames over 1 MB only while a session is open (OBS screenshots), and for a moment after', async () => {
+    const uplinks = new ObsUplinks({ log: pino({ level: 'silent' }), idleAfterMs: 100 });
+    const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise((r) => server.once('listening', r));
+    server.on('connection', (ws) => uplinks.accept(ws, { appId: 'p', tokenId: 't', name: 'P', profileId: null }));
+    const big = (ch: number) => frame(ch, JSON.stringify({ op: 5, d: { pad: 'A'.repeat(2 * 1024 * 1024) } }));
+    try {
+      const p = new FakePlugin(`ws://127.0.0.1:${(server.address() as AddressInfo).port}`, 'x', obs);
+      plugins.push(p);
+      await p.welcomed();
+      const uplink = uplinks.get('p')!;
+      expect(uplink.frameCap()).toBe(UPLINK_IDLE_FRAME_BYTES);
+      const { socket: ch } = await uplink.openChannel(2000);
+      expect(uplink.frameCap()).toBe(UPLINK_MAX_FRAME_BYTES);
+      const got = new Promise<Buffer>((resolve) => ch.once('message', (m: Buffer) => resolve(m)));
+      p.ws.send(big(ch.id), { binary: false });
+      expect((await got).length).toBeGreaterThan(2 * 1024 * 1024);
+      // The session ends: a 2 MB answer already on its way still arrives (dropped), then 1 MB again.
+      ch.close(1000, '');
+      expect(uplink.frameCap()).toBe(UPLINK_MAX_FRAME_BYTES);
+      p.ws.send(big(ch.id), { binary: false });
+      await until(() => uplink.frameCap() === UPLINK_IDLE_FRAME_BYTES);
+      expect(uplinks.get('p')).not.toBeNull();
+      // With no session open, a frame over 1 MB ends the uplink (ws: 1009), whatever it says.
+      p.sendControl({ op: 'pong', t: 'A'.repeat(UPLINK_IDLE_FRAME_BYTES) });
+      expect((await p.closed).code).toBe(1009);
+      await until(() => uplinks.get('p') === null);
+    } finally {
+      uplinks.closeAll();
+      await new Promise((r) => server.close(() => r(undefined)));
+    }
+  });
+
+  it('a frame for a channel Relay never opened, or a control message over 64 KB, closes the uplink (4302); one for a closed channel is dropped', async () => {
+    const made = plugin();
+    await made.welcomed();
+    made.ws.send(frame(7, '{"op":0,"d":{}}'), { binary: false });
+    expect(await made.closed).toEqual({ code: UPLINK_CLOSE.protocol, reason: expect.stringContaining('never opened') });
+
+    const big = plugin();
+    await big.welcomed();
+    big.sendControl({ op: 'pong', t: 'A'.repeat(64 * 1024) });
+    expect((await big.closed).code).toBe(UPLINK_CLOSE.protocol);
+
+    // A frame that crossed Relay's close of its channel: dropped, the uplink stays.
+    const relay = obsRelayFor(t.services);
+    const p = plugin();
+    await p.welcomed();
+    const ph = phone();
+    await identify(ph);
+    await ph.next();
+    ph.ws.close();
+    await until(() => p.control.some((m) => m.op === 'close'));
+    p.ws.send(frame(1, '{"op":5,"d":{"eventType":"Late"}}'), { binary: false });
+    p.sendControl({ op: 'ping', t: 1 });
+    await until(() => p.control.some((m) => m.op === 'pong'));
+    expect(relay.uplinks.list()).toHaveLength(1);
+  });
+});
+
 describe('uplink first, dialling as the fallback', () => {
   let lan: FakeObs;
   beforeEach(async () => {
@@ -526,6 +657,34 @@ describe('uplink first, dialling as the fallback', () => {
     expect(lan.open()).toHaveLength(1);
     clubPhone.ws.close();
     studioPhone.ws.close();
+  });
+
+  it('an every-profile phone never uses a profile-limited plugin (it dials), but does use the default profile\'s', async () => {
+    const relay = obsRelayFor(t.services);
+    const club = t.addProfile('Club');
+    const clubPlugin = t.token(['apps:write', 'obs:write'], 'Club plugin', club.id);
+    expect((await register(clubPlugin, 'ctd-obs-plugin-club', 'Club PC')).statusCode).toBe(200);
+    await plugin({ token: clubPlugin, url: uplinkUrl(port, 'ctd-obs-plugin-club') }).welcomed();
+    await relay.configure({ host: '127.0.0.1', port: lan.port, password: 'lan-password' });
+    expect(relay.uplinks.pick(null)).toBeNull();
+
+    const everyProfile = phone();
+    await identify(everyProfile);
+    expect((await everyProfile.next()).op).toBe(2);
+    expect(lan.open()).toHaveLength(1);
+    expect(obs.open()).toHaveLength(0);
+    everyProfile.ws.close();
+
+    // The default profile's plugin serves it.
+    const defaultPlugin = t.token(['apps:write', 'obs:write'], 'Default plugin', DEFAULT_PROFILE_ID);
+    expect((await register(defaultPlugin, 'ctd-obs-plugin-main', 'Main PC')).statusCode).toBe(200);
+    await plugin({ token: defaultPlugin, url: uplinkUrl(port, 'ctd-obs-plugin-main') }).welcomed();
+    expect(relay.uplinks.pick(null)?.owner.appId).toBe('ctd-obs-plugin-main');
+    const again = phone();
+    await identify(again);
+    expect((await again.next()).op).toBe(2);
+    expect(obs.open()).toHaveLength(1);
+    again.ws.close();
   });
 });
 

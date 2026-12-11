@@ -27,8 +27,16 @@ export const UPLINK_TIMEOUT_MS = 30_000;
 export const UPLINK_HELLO_TIMEOUT_MS = 10_000;
 /** Sessions at once on one uplink. */
 export const UPLINK_MAX_CHANNELS = 32;
-/** Largest frame the plugin may send (OBS screenshots); the phone's own frames stay at 1 MB. */
+/** Largest frame the plugin may send while a session is open on its uplink (OBS screenshots); the phone's own frames stay at 1 MB. */
 export const UPLINK_MAX_FRAME_BYTES = 64 * 1024 * 1024;
+/** Largest frame the plugin may send while no session is open (control messages only, and what crosses a close): every other WebSocket's limit. */
+export const UPLINK_IDLE_FRAME_BYTES = 1024 * 1024;
+/** How long the large frame limit stays after the last session closed: an answer already on its way for it still arrives. */
+export const UPLINK_IDLE_AFTER_MS = 5_000;
+/** Largest control message (channel 0). */
+export const UPLINK_MAX_CONTROL_BYTES = 64 * 1024;
+/** Uplinks connected at once, all apps and tokens together (one plugin per OBS computer). */
+export const UPLINK_MAX_UPLINKS = 4;
 /** A plugin this far behind on frames from Relay isn't reading: drop the uplink rather than buffer without end. */
 export const UPLINK_MAX_BUFFERED_BYTES = 64 * 1024 * 1024;
 
@@ -42,6 +50,8 @@ export const UPLINK_CLOSE = {
   protocol: 4302,
   /** Too far behind on frames from Relay. */
   tooSlow: 4303,
+  /** UPLINK_MAX_UPLINKS uplinks are connected already (normally refused before the upgrade: 429). */
+  full: 4304,
   restarting: 1001,
 } as const;
 
@@ -89,9 +99,10 @@ export function frame(channel: number, payload: RawData | string): Buffer {
 
 /**
  * ws caps incoming frames with one maxPayload for every WebSocket route (1 MB, http/app.ts).
- * Frames on the uplink carry OBS's answers (screenshots of several MB), so its own receiver gets a
- * larger cap. ws keeps the cap on its receiver; if that ever moves, the 1 MB cap stays (and the
- * uplink test with a 2 MB screenshot fails).
+ * Frames on the uplink carry OBS's answers (screenshots of several MB), so while a session is open
+ * its own receiver gets a larger cap (ObsUplink.fitFrameCap). ws keeps the cap on its receiver and
+ * reads it at each frame's header; if that ever moves, the 1 MB cap stays (and the uplink test
+ * with a 2 MB screenshot fails).
  */
 export function raiseMaxPayload(ws: WebSocket, bytes: number): boolean {
   const receiver = (ws as unknown as { _receiver?: { _maxPayload?: unknown } })._receiver;
@@ -179,6 +190,8 @@ export interface UplinkDeps {
   pingIntervalMs: number;
   timeoutMs: number;
   helloTimeoutMs: number;
+  /** UPLINK_IDLE_AFTER_MS (tests shorten it). */
+  idleAfterMs: number;
 }
 
 /** One plugin's uplink: its socket, its channels and their numbers. */
@@ -187,6 +200,7 @@ export class ObsUplink {
   private nextChannel = 1;
   private lastSeen: number;
   private helloTimer: NodeJS.Timeout | null;
+  private idleTimer: NodeJS.Timeout | null = null;
   private closed = false;
   /** The plugin sent its hello: channels may open. */
   ready = false;
@@ -203,6 +217,7 @@ export class ObsUplink {
     this.lastSeen = deps.now();
     this.connectedAt = new Date(deps.now()).toISOString();
     this.helloTimer = setTimeout(() => this.close(UPLINK_CLOSE.protocol, 'Send hello first (docs/API.md §12.3).'), deps.helloTimeoutMs);
+    this.fitFrameCap();
     socket.on('error', () => {});
     socket.on('pong', () => this.seen());
     socket.on('message', (data, isBinary) => this.onFrame(data, isBinary));
@@ -260,6 +275,38 @@ export class ObsUplink {
 
   forget(channel: number): void {
     this.channels.delete(channel);
+    this.fitFrameCap();
+  }
+
+  /**
+   * The largest frame the plugin may send now: UPLINK_MAX_FRAME_BYTES while a session is open (OBS
+   * screenshots), else UPLINK_IDLE_FRAME_BYTES, after UPLINK_IDLE_AFTER_MS for what was already on
+   * its way. A token alone (obs:write) opens no session, so it never gets the large cap: only a
+   * phone or Relay's Test connection does, through Relay.
+   */
+  private fitFrameCap(): void {
+    if (this.channels.size > 0) {
+      if (this.idleTimer) clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+      raiseMaxPayload(this.socket, UPLINK_MAX_FRAME_BYTES);
+      return;
+    }
+    if (this.idleTimer) return;
+    if (this.nextChannel === 1 || this.closed) {
+      raiseMaxPayload(this.socket, UPLINK_IDLE_FRAME_BYTES);
+      return;
+    }
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.channels.size === 0) raiseMaxPayload(this.socket, UPLINK_IDLE_FRAME_BYTES);
+    }, this.deps.idleAfterMs);
+    this.idleTimer.unref();
+  }
+
+  /** The frame cap the plugin's frames have now (tests). */
+  frameCap(): number | null {
+    const receiver = (this.socket as unknown as { _receiver?: { _maxPayload?: unknown } })._receiver;
+    return typeof receiver?._maxPayload === 'number' ? receiver._maxPayload : null;
   }
 
   /**
@@ -274,6 +321,7 @@ export class ObsUplink {
       if (this.channels.size >= UPLINK_MAX_CHANNELS) return fail(CH.unreachable, UPLINK_FULL_TEXT);
       const ch = new UplinkChannel(this.nextChannel++, this);
       this.channels.set(ch.id, ch);
+      this.fitFrameCap();
       const cleanup = () => {
         clearTimeout(timer);
         ch.off('message', onMessage);
@@ -312,10 +360,13 @@ export class ObsUplink {
     const [channel, payload] = split;
     if (channel !== 0) {
       if (!this.ready) return this.close(UPLINK_CLOSE.protocol, 'Send hello first (docs/API.md §12.3).');
-      // A frame for a channel Relay already closed crossed its close on the way: drop it.
+      // A channel Relay never opened: the plugin made it up.
+      if (channel >= this.nextChannel) return this.close(UPLINK_CLOSE.protocol, `Channel ${channel} was never opened.`);
+      // A frame for a channel Relay already closed crossed its close on the way: dropped unread.
       this.channels.get(channel)?.deliver(payload);
       return;
     }
+    if (payload.length > UPLINK_MAX_CONTROL_BYTES) return this.close(UPLINK_CLOSE.protocol, `Control messages are at most ${UPLINK_MAX_CONTROL_BYTES} bytes.`);
     let msg: Record<string, unknown>;
     try {
       const v = JSON.parse(payload.toString('utf8')) as unknown;
@@ -366,13 +417,15 @@ export class ObsUplink {
     this.closed = true;
     if (this.helloTimer) clearTimeout(this.helloTimer);
     this.helloTimer = null;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
     for (const ch of [...this.channels.values()]) ch.ended(CH.obsClosed, UPLINK_DROPPED_TEXT);
     this.channels.clear();
     this.onGone(this);
   }
 }
 
-/** Every connected uplink, one per app id. */
+/** Every connected uplink: one per app id, one per token, UPLINK_MAX_UPLINKS in all. */
 export class ObsUplinks {
   private readonly byApp = new Map<string, ObsUplink>();
   private readonly timer: NodeJS.Timeout;
@@ -385,6 +438,7 @@ export class ObsUplinks {
       pingIntervalMs: deps.pingIntervalMs ?? UPLINK_PING_INTERVAL_MS,
       timeoutMs: deps.timeoutMs ?? UPLINK_TIMEOUT_MS,
       helloTimeoutMs: deps.helloTimeoutMs ?? UPLINK_HELLO_TIMEOUT_MS,
+      idleAfterMs: deps.idleAfterMs ?? UPLINK_IDLE_AFTER_MS,
     };
     this.timer = setInterval(() => {
       for (const u of [...this.byApp.values()]) u.maintain();
@@ -392,17 +446,33 @@ export class ObsUplinks {
     this.timer.unref();
   }
 
-  /** The route accepted a plugin's upgrade (token, scope, app ownership and subprotocol checked). */
-  accept(socket: WebSocket, owner: UplinkOwner): ObsUplink {
-    raiseMaxPayload(socket, UPLINK_MAX_FRAME_BYTES);
-    const before = this.byApp.get(owner.appId);
+  /** The uplinks a new one for `owner` replaces: the same app id's, and the same token's (one live uplink per token). */
+  private replacedBy(owner: Pick<UplinkOwner, 'appId' | 'tokenId'>): ObsUplink[] {
+    return [...this.byApp.values()].filter((u) => u.owner.appId === owner.appId || u.owner.tokenId === owner.tokenId);
+  }
+
+  /** Whether an uplink for `owner` would be taken now: what it replaces aside, fewer than UPLINK_MAX_UPLINKS are connected. */
+  hasRoomFor(owner: Pick<UplinkOwner, 'appId' | 'tokenId'>): boolean {
+    return this.byApp.size - this.replacedBy(owner).length < UPLINK_MAX_UPLINKS;
+  }
+
+  /** The route accepted a plugin's upgrade (token, scope, app ownership and subprotocol checked); null when there is no room (closed with 4304). */
+  accept(socket: WebSocket, owner: UplinkOwner): ObsUplink | null {
+    if (!this.hasRoomFor(owner)) {
+      socket.close(UPLINK_CLOSE.full, `At most ${UPLINK_MAX_UPLINKS} OBS uplinks at once.`);
+      return null;
+    }
+    const before = this.replacedBy(owner);
     const uplink = new ObsUplink(socket, owner, this.deps, (u) => {
       if (this.byApp.get(u.owner.appId) === u) this.byApp.delete(u.owner.appId);
       this.deps.log.info({ appId: u.owner.appId }, 'obs uplink: closed');
     });
+    for (const u of before) if (u.owner.appId !== owner.appId) this.byApp.delete(u.owner.appId);
     this.byApp.set(owner.appId, uplink);
-    // After the new one is in place, so nothing in between picks the old one.
-    before?.close(UPLINK_CLOSE.replaced, 'Another connection for this app id replaced this one.');
+    // After the new one is in place, so nothing in between picks an old one.
+    for (const u of before) {
+      u.close(UPLINK_CLOSE.replaced, u.owner.appId === owner.appId ? 'Another connection for this app id replaced this one.' : 'Another uplink with the same token replaced this one.');
+    }
     return uplink;
   }
 
@@ -418,13 +488,14 @@ export class ObsUplinks {
   /**
    * The uplink a session for `profileId` uses: one of that profile's plugins, else one serving
    * every profile; for an every-profile caller, an every-profile plugin, else the default
-   * profile's, else any. Never another profile's plugin for a profile-limited caller. Newest first.
+   * profile's, else none (a profile-limited plugin never serves an every-profile caller). Never
+   * another profile's plugin for a profile-limited caller. Newest first.
    */
   pick(profileId: string | null): ObsUplink | null {
     const ready = this.list().sort((a, b) => b.connectedAt.localeCompare(a.connectedAt));
     const of = (p: string | null) => ready.find((u) => u.owner.profileId === p) ?? null;
     if (profileId !== null) return of(profileId) ?? of(null);
-    return of(null) ?? of(DEFAULT_PROFILE_ID) ?? ready[0] ?? null;
+    return of(null) ?? of(DEFAULT_PROFILE_ID);
   }
 
   /** Close the uplinks `stale` says no longer count (app removed or taken over, token revoked). */

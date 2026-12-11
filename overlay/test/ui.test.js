@@ -60,6 +60,10 @@ function rawGet(base, rawPath) {
   });
 }
 
+// Paths that look like an overlay page's, the SDK's or media's but are routed to the admin UI
+// once their dot segments are resolved: they get the admin headers (its CSP, frame-ancestors).
+const DISGUISED_ADMIN = ['/o/%2e%2e/', '/o/%2E%2E/', '/sdk/../', '/media/%2e%2e/ui/app.js', '/o/x/%2e%2e/%2e%2e/'];
+
 const uiFiles = (dir = UI_DIR) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? uiFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 
 test('the admin UI is served from src/ui: no-store, the admin CSP, and nothing outside it', async (t) => {
@@ -71,6 +75,15 @@ test('the admin UI is served from src/ui: no-store, the admin CSP, and nothing o
   assert.match(index.headers.get('content-security-policy'), /default-src 'self'/);
   assert.match(index.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.match(await index.text(), /<script type="module" src="ui\/app\.js"><\/script>/);
+
+  // The headers are decided on the path as routed, not as written: "/o/%2e%2e/" is the admin UI.
+  for (const p of DISGUISED_ADMIN) {
+    const res = await rawGet(platform.url, p);
+    assert.equal(res.status, 200, p);
+    assert.match(res.headers['content-security-policy'] ?? '', /frame-ancestors 'none'/, p);
+    assert.equal(res.headers['cross-origin-opener-policy'], 'same-origin', p);
+    assert.equal(res.headers['access-control-allow-origin'], undefined, p);
+  }
 
   // Every file of the UI is served with its type.
   for (const file of uiFiles()) {
