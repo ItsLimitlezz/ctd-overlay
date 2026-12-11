@@ -21,7 +21,7 @@ import { reportPaths, reportSchemas } from './openapi-reports.js';
 import { showPaths, showSchemas } from './openapi-show.js';
 
 /** Minor revision of the v1 contract (additive changes only; see the changelog in docs/API.md). */
-export const API_REVISION = '1.21';
+export const API_REVISION = '1.22';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const nullable = (schema: object) => ({ oneOf: [schema, { type: 'null' }] });
@@ -1265,7 +1265,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
                   srtUrl: {
                     oneOf: [{ type: 'string' }, { type: 'null' }],
                     description:
-                      'v1.18: the feed over SRT (docs/SRT.md), srt://<host>:<port>?streamid=publish:<path>:key=<k>&latency=<µs>: OBS Server field with the Stream Key empty (secret). Null when SRT is off.',
+                      'v1.18: the feed over SRT (docs/SRT.md), srt://<host>:<port>?streamid=publish:<path>:key=<k>&latency=<µs>: OBS Server field with the Stream Key empty (secret). v1.22: ends with &passphrase=<URL-encoded passphrase> while SRT encryption is on (srt.encrypted). Null when SRT is off.',
                   },
                   srtla: {
                     oneOf: [{ $ref: '#/components/schemas/SrtlaEndpoint' }, { type: 'null' }],
@@ -1281,12 +1281,16 @@ export function openApiDocument(version: string): Record<string, unknown> {
         SrtlaEndpoint: {
           type: 'object',
           required: ['host', 'port', 'streamId', 'url'],
-          description: 'v1.19: where a bonded SRTLA sender publishes (docs/SRTLA.md). streamId and url hold the publish key.',
+          description: 'v1.19: where a bonded SRTLA sender publishes (docs/SRTLA.md). streamId and url hold the publish key; v1.22: url and passphrase hold the SRT passphrase while SRT encryption is on.',
           properties: {
             host: { type: 'string', description: 'BELABOX: SRTLA address' },
             port: { type: 'integer', description: 'BELABOX: SRTLA port (SRTLA_PORT, UDP)' },
             streamId: { type: 'string', description: 'BELABOX: SRT streamid, publish:<path>:key=<k> (secret)' },
-            url: { type: 'string', description: 'Moblin: srtla://<host>:<port>?streamid=publish:<path>:key=<k> (secret)' },
+            url: { type: 'string', description: 'Moblin: srtla://<host>:<port>?streamid=publish:<path>:key=<k>, v1.22: then &passphrase=<URL-encoded> while SRT encryption is on (secret)' },
+            passphrase: {
+              oneOf: [{ type: 'string' }, { type: 'null' }],
+              description: 'v1.22: the SRT passphrase (BELABOX/Moblin passphrase field) while SRT encryption is on, else null (secret)',
+            },
           },
         },
         SrtlaStatus: {
@@ -1311,6 +1315,10 @@ export function openApiDocument(version: string): Record<string, unknown> {
             latencyMs: { type: 'integer', description: 'Latency built into the links (the internet value; can go lower on a good link), in ms; the URL carries it in microseconds' },
             lanLatencyMs: { type: 'integer', description: 'Latency enough on a LAN, in ms' },
             reason: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'Why SRT is off, in plain words; null when on' },
+            encrypted: {
+              type: 'boolean',
+              description: 'v1.22: SRT is encrypted with the server passphrase: every SRT/SRTLA address carries it, and a sender or reader without it is refused. Never the passphrase itself.',
+            },
           },
         },
         AppResource: {
@@ -1713,7 +1721,7 @@ const pullLinkSchemas = {
       srtUrl: {
         oneOf: [{ type: 'string' }, { type: 'null' }],
         description:
-          'v1.18: the pull link over SRT, srt://<host>:<port>?streamid=read:<path>:key=<read key>&latency=<µs>. OBS Media Source: untick Local File, paste into Input, Input Format mpegts. Null while off or when SRT is off. A secret.',
+          'v1.18: the pull link over SRT, srt://<host>:<port>?streamid=read:<path>:key=<read key>&latency=<µs> (v1.22: then &passphrase=<URL-encoded> while SRT encryption is on). OBS Media Source: untick Local File, paste into Input, Input Format mpegts. Null while off or when SRT is off. A secret.',
       },
       srt: { $ref: '#/components/schemas/SrtStatus' },
     },

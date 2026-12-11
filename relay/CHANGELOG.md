@@ -4,7 +4,20 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 
 ## Unreleased (Relay Pro)
 
-API revision **1.21**. No database change.
+**SRT encryption: one SRT passphrase per install, on by default.** API revision **1.22** (additive). No database schema change (a new secret and a new setting row).
+
+### Added
+- **SRT encryption** ([docs/SRT.md → Encryption](docs/SRT.md#encryption)): a random passphrase (32 base64url characters), stored encrypted (secrets scope `srt`), never logged. MediaMTX gets it as `srtPublishPassphrase` / `srtReadPassphrase` in `pathDefaults`, so every SRT and SRTLA sender and every SRT Pull link reader needs it; packets are AES-encrypted end to end from the sender (`srtla_rec` only forwards them).
+- Every SRT address Relay shows or returns carries `&passphrase=<URL-encoded>`: OBS setup, extra feeds' ingest details, Pull links, `/api/v1/profiles/{id}/ingest` (what CTD OBS reads). SRTLA endpoints gain `passphrase` (BELABOX/Moblin) and their Moblin URL carries it; `SrtStatus` gains `encrypted`.
+- **Settings → OBS setup → SRT encryption**: the passphrase masked with Show and Copy, Regenerate (asks first; senders must be updated), an on/off switch (off is for old senders that can't encrypt). Changes apply to the running MediaMTX without a restart; because MediaMTX recreates its paths, they are refused while a feed is coming in unless you choose **Apply anyway**. Audited without the value.
+- `npm run e2e:srt-passphrase`: the real MediaMTX, FFmpeg and SRTLA through Relay's media server: with the passphrase accepted, without or with a wrong one refused, Pull link reads, regenerate at runtime, off.
+
+### Changed
+- **On for existing installs too.** An install that had SRT gets a new passphrase on update: every SRT sender (OBS over SRT, BELABOX, Moblin, extra feeds) and every SRT Pull link has to be updated with its new address. Settings → OBS setup says so until dismissed. RTMP is not affected.
+- Remote-video advice everywhere (docs, OBS setup, extra feeds, Remote access): OBS outside your network sends over a forwarded SRT port (8890/udp, 5000/udp for SRTLA), encrypted with the SRT passphrase; RTMP 1935 is never forwarded; everything else uses the Cloudflare tunnel. The VPN/Tailscale suggestions are gone.
+- The log redactor also hides `passphrase=` values.
+
+**OBS uplink.** API revision **1.21**. No database change.
 
 ### Added
 - **OBS uplink: OBS never has a port opened.** The CTD OBS plugin can connect out to Relay and keep

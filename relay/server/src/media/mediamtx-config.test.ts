@@ -104,4 +104,47 @@ describe('buildMediaMtxConfig', () => {
     expect(() => buildMediaMtxConfig({ rtmpPort: 0, apiPort: 9997, authPort: 1 })).toThrow(/rtmpPort/);
     expect(() => buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 70000, authPort: 1 })).toThrow(/apiPort/);
   });
+
+  describe('SRT encryption (passphrase)', () => {
+    const PASS = 'Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFi'; // 32 base64url characters, like a generated one
+    const on = buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 1, srtPort: 8890, srtPassphrase: PASS });
+    const lines = on.split('\n');
+
+    it('sets srtPublishPassphrase and srtReadPassphrase in pathDefaults when it is on', () => {
+      expect(lines).toContain('srt: true');
+      const start = lines.indexOf('pathDefaults:');
+      const end = lines.indexOf('paths:');
+      const defaults = lines.slice(start, end);
+      expect(defaults).toContain(`  srtPublishPassphrase: "${PASS}"`);
+      expect(defaults).toContain(`  srtReadPassphrase: "${PASS}"`);
+      // Only in pathDefaults: no path overrides it, so every feed, profile and guest path inherits it.
+      expect(lines.filter((l) => l.includes('Passphrase')).length).toBe(2);
+    });
+
+    it('has no passphrase keys when it is off, or when SRT itself is off', () => {
+      const off = buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 1, srtPort: 8890, srtPassphrase: null });
+      expect(off).toContain('srt: true');
+      expect(off).not.toContain('Passphrase');
+      const noSrt = buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 1, srtPort: null, srtPassphrase: PASS });
+      expect(noSrt).toContain('srt: false');
+      expect(noSrt).not.toContain(PASS);
+      expect(yml).not.toContain('Passphrase');
+    });
+
+    it('uses only path keys known to MediaMTX v1.21', () => {
+      const known = new Set(['source', 'overridePublisher', 'record', 'srtPublishPassphrase', 'srtReadPassphrase']);
+      const start = lines.indexOf('pathDefaults:');
+      const keys = lines
+        .slice(start + 1, lines.indexOf('paths:'))
+        .filter((l) => /^ {2}[A-Za-z]/.test(l))
+        .map((l) => l.trim().split(':')[0] ?? '');
+      expect(keys.filter((k) => !known.has(k))).toEqual([]);
+    });
+
+    it('refuses a passphrase SRT would not take (length, quotes, control characters)', () => {
+      for (const bad of ['short', 'x'.repeat(80), 'has "quote" inside', 'line\nbreak-0123456789', 'space inside 0123456789']) {
+        expect(() => buildMediaMtxConfig({ rtmpPort: 1935, apiPort: 9997, authPort: 1, srtPort: 8890, srtPassphrase: bad })).toThrow(/passphrase/);
+      }
+    });
+  });
 });

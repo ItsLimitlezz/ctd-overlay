@@ -126,7 +126,11 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   (`cloudflared` in the image; paste the tunnel token in Settings → Remote access, or set
   `TUNNEL_TOKEN`). Relay Pro then uses the tunnel's address for the phone's QR code, remote
   overlays and OBS away from home; nothing is forwarded on the router.
-- OBS on the LAN connects out to the server (it already does); OBS elsewhere uses the tunnel.
+- OBS on the LAN connects out to the server (it already does). **Remote OBS video goes over a
+  forwarded SRT port** (8890/udp, and 5000/udp for SRTLA), encrypted with Relay's SRT passphrase
+  (on by default; Settings → OBS setup → SRT encryption, relay/docs/SRT.md → Encryption). **RTMP
+  1935 is never forwarded.** Everything else (web UI, API, the phone, the OBS socket relay,
+  overlays) stays on the Cloudflare tunnel.
 - Without a tunnel, everything still works on the local network.
 - **Status (branch `rp/s5-no-port-forwarding`): built, in review.** `cloudflared` 2026.11.2 pinned
   and checksum-verified (image + `setup-tools`); `relay/server/src/tunnel/` supervises it (token in
@@ -136,7 +140,9 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   encrypted; `TUNNEL_TOKEN` wins; public address; status; checklist); `services.publicBaseUrl()`
   falls back to the tunnel's hostname; `TLS_MODE=auto` skips Let's Encrypt while a token is set.
   Guide: [relay-pro/REMOTE-ACCESS.md](relay-pro/REMOTE-ACCESS.md). The tunnel carries HTTP and
-  WebSockets, not RTMP/SRT: OBS streaming from outside the LAN still needs a VPN (Tailscale).
+  WebSockets, not RTMP/SRT: OBS streaming from outside the LAN uses the forwarded, encrypted SRT
+  port above (branch `rp/srt-passphrase`: one SRT passphrase per install, MediaMTX
+  `srtPublishPassphrase` / `srtReadPassphrase`, in every SRT address Relay shows).
 
 ### 6. Moving over from Relay and Overlay
 - `relay-pro import --relay <Relay's /data> --overlay <Overlay's /data> --overlay-config

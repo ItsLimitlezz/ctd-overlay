@@ -2,7 +2,10 @@
 // Relay runs upstream `srtla_rec` (BELABOX/srtla, pinned) on its own UDP port; it forwards the SRT
 // packets it reassembles to the local MediaMTX SRT listener (127.0.0.1:SRT_PORT). The SRT handshake,
 // and so the `streamid` with the key, passes through unchanged: the same paths and keys as SRT
-// (`publish:<path>:key=<k>`), the same auth hook.
+// (`publish:<path>:key=<k>`), the same auth hook. `srtla_rec` decrypts nothing: with SRT encryption on,
+// the sender encrypts with the server's passphrase and MediaMTX decrypts (end to end from the sender).
+
+import { srtPassphraseParam } from './srt.js';
 
 /** Default UDP port of the SRTLA receiver (env SRTLA_PORT; 0 turns SRTLA off). BELABOX's own default. */
 export const DEFAULT_SRTLA_PORT = 5000;
@@ -47,29 +50,37 @@ export interface SrtlaEndpoint {
   port: number;
   /** `publish:<path>:key=<k>`: holds the publish key. */
   streamId: string;
-  /** `srtla://<host>:<port>?streamid=publish:<path>:key=<k>` (Moblin's URL field). */
+  /**
+   * `srtla://<host>:<port>?streamid=publish:<path>:key=<k>[&passphrase=<p>]` (Moblin's URL field; the
+   * passphrase URL-encoded, when SRT encryption is on).
+   */
   url: string;
+  /**
+   * API 1.22: the SRT passphrase when SRT encryption is on (BELABOX/Moblin's *passphrase* field),
+   * else null. A secret.
+   */
+  passphrase: string | null;
 }
 
 /** `path` is the MediaMTX path (`live/landscape`, `live/<slug>/vertical`, `guest/<slot>`). */
-export function srtlaEndpoint(host: string, port: number, path: string, key: string): SrtlaEndpoint {
+export function srtlaEndpoint(host: string, port: number, path: string, key: string, passphrase: string | null = null): SrtlaEndpoint {
   const streamId = `publish:${path}:key=${key}`;
-  return { host, port, streamId, url: `srtla://${host}:${port}?streamid=${streamId}` };
+  return { host, port, streamId, url: `srtla://${host}:${port}?streamid=${streamId}${srtPassphraseParam(passphrase)}`, passphrase: passphrase || null };
 }
 
 /**
  * The SRTLA endpoint for an RTMP app + OBS "Stream Key" field (`landscape?key=…`,
  * `<slug>/landscape?key=…`, `<slot>?key=…`). Null when the field has no key.
  */
-export function srtlaEndpointFromStreamKey(host: string, port: number, app: string, streamKeyField: string): SrtlaEndpoint | null {
+export function srtlaEndpointFromStreamKey(host: string, port: number, app: string, streamKeyField: string, passphrase: string | null = null): SrtlaEndpoint | null {
   const q = streamKeyField.indexOf('?');
   if (q < 0) return null;
   const key = new URLSearchParams(streamKeyField.slice(q + 1)).get('key');
   if (!key) return null;
-  return srtlaEndpoint(host, port, `${app}/${streamKeyField.slice(0, q)}`, key);
+  return srtlaEndpoint(host, port, `${app}/${streamKeyField.slice(0, q)}`, key, passphrase);
 }
 
-/** A streamid or srtla:// URL with its key hidden, for showing on screen. */
+/** A streamid or srtla:// URL with its key (and passphrase) hidden, for showing on screen. */
 export function maskSrtlaSecret(value: string): string {
-  return value.replace(/(:key=)[^&\s]*/, '$1••••••••');
+  return value.replace(/(:key=)[^&\s]*/, '$1••••••••').replace(/([?&]passphrase=)[^&\s]*/, '$1••••••••');
 }

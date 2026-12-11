@@ -6,6 +6,7 @@ import { LAN_HTTP_HOST_ENV, isLocalHostName } from './access.js';
 import { classifyIp, normalizeIp } from '../tls/public-ip.js';
 import type { ApiIngest, ApiProfile } from './types.js';
 import { srtlaStatusOf, srtStatusOf } from '../media/srt-status.js';
+import { srtPassphraseOf } from '../media/srt-encryption.js';
 import { srtPublishUrlFromStreamKey } from '../../../shared/srt.js';
 import { srtlaEndpointFromStreamKey } from '../../../shared/srtla.js';
 
@@ -80,11 +81,12 @@ export async function buildApiIngest(services: AppServices, profileId: string, r
   const serverUrl = `rtmp://${host}:${config.rtmpPort}/${media.appName}`;
   const srt = srtStatusOf(media);
   const srtlaStatus = srtlaStatusOf(media);
+  const passphrase = srtPassphraseOf(services); // API 1.22: SRT encryption
   const feeds: ApiIngest['feeds'] = [];
   for (const feed of FEEDS) {
     const streamKey = await media.streamKeyField(profileId, feed);
-    const srtUrl = srt.enabled && srt.port ? srtPublishUrlFromStreamKey(host, srt.port, media.appName, streamKey) : null;
-    const srtla = srtlaStatus.enabled && srtlaStatus.port ? srtlaEndpointFromStreamKey(host, srtlaStatus.port, media.appName, streamKey) : null;
+    const srtUrl = srt.enabled && srt.port ? srtPublishUrlFromStreamKey(host, srt.port, media.appName, streamKey, undefined, passphrase) : null;
+    const srtla = srtlaStatus.enabled && srtlaStatus.port ? srtlaEndpointFromStreamKey(host, srtlaStatus.port, media.appName, streamKey, passphrase) : null;
     feeds.push({ feed, streamKey, fullUrl: `${serverUrl}/${streamKey}`, srtUrl, srtla });
   }
   return { profileId, serverUrl, feeds, srt, srtlaStatus };

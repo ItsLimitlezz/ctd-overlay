@@ -356,7 +356,7 @@ describe('SRT pull link (docs/SRT.md)', () => {
   });
 
   it('explains latency (microseconds, LAN vs internet) and says plainly when SRT is off', () => {
-    const srt = { enabled: true, port: 8890, latencyMs: 500, lanLatencyMs: 150, reason: null };
+    const srt = { enabled: true, port: 8890, latencyMs: 500, lanLatencyMs: 150, reason: null, encrypted: false };
     const note = renderToStaticMarkup(<SrtLatencyNote srt={srt} />);
     expect(note).toContain('latency=500000');
     expect(note).toContain('500 ms');
@@ -370,11 +370,16 @@ describe('SRT pull link (docs/SRT.md)', () => {
   });
 
   it('SRTLA: per-feed Moblin URL and BELABOX streamid (hidden until revealed), steps with placeholders and the UDP port, plain reason when off', () => {
-    const endpoint = { host: 'relay.example.com', port: 5000, streamId: 'publish:live/landscape:key=SecretKey_0123456789ab', url: 'srtla://relay.example.com:5000?streamid=publish:live/landscape:key=SecretKey_0123456789ab' };
+    const endpoint = { host: 'relay.example.com', port: 5000, streamId: 'publish:live/landscape:key=SecretKey_0123456789ab', url: 'srtla://relay.example.com:5000?streamid=publish:live/landscape:key=SecretKey_0123456789ab', passphrase: null };
     const fields = renderToStaticMarkup(<SrtlaFields label="landscape" endpoint={endpoint} />);
     expect(fields).toContain('SRTLA URL, Moblin (landscape)');
     expect(fields).toContain('SRT streamid, BELABOX (landscape)');
     expect(fields).not.toContain('SecretKey_0123456789ab');
+    expect(fields).not.toContain('SRT passphrase'); // encryption off: no passphrase field
+    const encrypted = renderToStaticMarkup(<SrtlaFields label="landscape" endpoint={{ ...endpoint, passphrase: 'SecretPass_0123456789' }} />);
+    expect(encrypted).toContain('SRT passphrase, BELABOX/Moblin (landscape)');
+    expect(encrypted).not.toContain('SecretPass_0123456789'); // hidden until revealed
+    expect(renderToStaticMarkup(<SrtlaSteps status={{ enabled: true, port: 5000, maxGroups: 4, linkCounts: false, reason: null }} encrypted />)).toContain('stay encrypted from the sender');
     const status = { enabled: true, port: 5000, maxGroups: 4, linkCounts: false as const, reason: null };
     const steps = renderToStaticMarkup(<SrtlaSteps status={status} />);
     expect(steps).toContain('relay.example.com');

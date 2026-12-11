@@ -320,12 +320,16 @@ function Checklist({ data }: { data: RemoteAccessResponse }) {
         <li>
           Remove the router's port forwards for 443 and 80 if you had them. <strong>Never forward 1935.</strong>
         </li>
+        <li>
+          Video from OBS outside your network can't use the tunnel: forward only UDP 8890 (SRT), and UDP 5000 for SRTLA, with SRT encryption on
+          (Settings → OBS setup).
+        </li>
       </ol>
       <p className="field-help">
         <a href={REMOTE_ACCESS_DOCS_URL} target="_blank" rel="noreferrer">
           Step-by-step guide
         </a>{' '}
-        (also: Tailscale instead of Cloudflare, and what a tunnel can't carry: RTMP and SRT from outside your network).
+        (also: what a tunnel can't carry, and how remote OBS video gets in over encrypted SRT instead).
       </p>
     </Card>
   );

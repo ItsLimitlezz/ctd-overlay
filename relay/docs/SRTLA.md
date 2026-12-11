@@ -27,7 +27,8 @@ passed through. `srtla_rec` is a UDP relay: it decodes nothing, and Relay transc
    - **Docker Compose:** `"5000:5000/udp"` (already in `docker-compose.yml`).
 3. **Router:** forward **UDP 5000** to the server. Bonded senders are on cellular, so this is the
    one port that has to reach the internet. Forward UDP 8890 too only if someone also sends plain
-   SRT (or reads a Pull link over SRT) from outside. **Never forward 1935** (RTMP).
+   SRT (or reads a Pull link over SRT) from outside. **Never forward 1935** (RTMP). Keep SRT
+   encryption on ([SRT.md → Encryption](SRT.md#encryption)).
 4. Another port: set `SRTLA_PORT` and map that one instead. `SRTLA_PORT=0` turns SRTLA off.
 5. `SRTLA_MAX_GROUPS` (default 4): bonded senders that may publish at once (see Limits).
 
@@ -65,22 +66,30 @@ lines. The API returns them as `srtla: { host, port, streamId, url }` next to `s
 | SRTLA address | your Relay host, e.g. `relay.example.com` (Settings → General → Ingest host) |
 | SRTLA port | `5000` (UDP, `SRTLA_PORT`) |
 | SRT streamid | `publish:live/landscape:key=<key>` (`live/<slug>/vertical`, `guest/<slot>`, …) |
-| Moblin URL | `srtla://relay.example.com:5000?streamid=publish:live/landscape:key=<key>` |
+| SRT passphrase | the server's SRT passphrase, while SRT encryption is on (Settings → OBS setup → SRT encryption) |
+| Moblin URL | `srtla://relay.example.com:5000?streamid=publish:live/landscape:key=<key>&passphrase=<passphrase>` |
+
+The API returns the passphrase as `srtla.passphrase` (API 1.22; `null` while encryption is off), and
+`url` carries it URL-encoded.
 
 ### BELABOX
 
 1. In the BELABOX web UI, set the relay server to **manual**.
 2. **SRTLA receiver address:** `relay.example.com`. **SRTLA receiver port:** `5000`.
 3. **SRT streamid:** the *SRT streamid* from Relay (`publish:live/landscape:key=…`).
-4. **SRT latency:** set it there. On cellular, 1500–2000 ms rides out link drops; lower costs
+4. **SRT passphrase:** the *SRT passphrase* from Relay, in BELABOX's passphrase field. If your BELABOX
+   has no such field it can't encrypt, and Relay refuses it while encryption is on: update it, or
+   turn encryption off (for every sender) as a last resort.
+5. **SRT latency:** set it there. On cellular, 1500–2000 ms rides out link drops; lower costs
    picture breakups.
-5. Encoder: H.264, AAC. Start: the feed goes online in Relay like any other.
+6. Encoder: H.264, AAC. Start: the feed goes online in Relay like any other.
 
 ### Moblin
 
 1. Settings → Streams → your stream → **URL:** the *SRTLA URL* from Relay
-   (`srtla://relay.example.com:5000?streamid=publish:live/landscape:key=…`). The `srtla://` scheme is
-   what makes Moblin bond its links.
+   (`srtla://relay.example.com:5000?streamid=publish:live/landscape:key=…&passphrase=…`). The
+   `srtla://` scheme is what makes Moblin bond its links. If your Moblin version has a separate SRT
+   passphrase field, put the *SRT passphrase* there too.
 2. Video codec **H.264** (not H.265: the codec guard flags it), audio AAC.
 3. Go live.
 
@@ -115,8 +124,12 @@ lines. The API returns them as `srtla: { host, port, streamId, url }` next to `s
     never over SRT.
 - No key reaches Relay's logs: `srtla_rec` doesn't print the streamid, and its lines go through the
   redactor anyway.
-- There is no SRT passphrase, so packets travel unencrypted, as with SRT and RTMP. Treat the streamid
-  like a password; rotate the key in Relay if it leaks (the sender is disconnected at once).
+- **Encrypted end to end** while SRT encryption is on (the default): the sender (BELABOX, Moblin)
+  encrypts with the server's passphrase, `srtla_rec` forwards the encrypted SRT packets without
+  reading them, and MediaMTX decrypts. A bonded sender without the passphrase, or with a wrong one, is
+  refused by MediaMTX (`npm run e2e:srt-passphrase` checks both through the real `srtla_rec`). Treat
+  the streamid and the passphrase like passwords; rotate the key in Relay if it leaks (the sender is
+  disconnected at once), regenerate the passphrase if that leaks.
 - `srtla_rec` upstream calls itself unsupported and not meant for production. Relay pins one commit,
   runs it unprivileged inside the container, and only lets SRT with a valid key through to MediaMTX.
 - Never forward 1935. Forward 5000/udp for bonded senders; 8890/udp only if someone needs plain SRT

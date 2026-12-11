@@ -27,7 +27,7 @@ export function redactUrlsInText(text: string): string {
   });
 }
 
-const SECRET_PARAM_RE = /\b(key|pass|password|token|streamkey|stream_key|secret|sig)=([^&\s'"<>]+)/gi;
+const SECRET_PARAM_RE = /\b(key|pass|password|passphrase|token|streamkey|stream_key|secret|sig)=([^&\s'"<>]+)/gi;
 
 /** Redact media URLs plus loose `key=`/`pass=`-style parameters (e.g. echoed query strings). */
 export function redactSecretsInText(text: string): string {

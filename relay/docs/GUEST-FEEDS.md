@@ -62,17 +62,16 @@ from **Copy ingest details**.
 watched (`guest.feed.codec` alert); Opus audio plays but may have no sound in players. Nothing is
 transcoded.
 
-### Reaching Relay's RTMP port from the internet
+### A guest on the internet: SRT, never RTMP
 
-The guest has to reach Relay's RTMP port. [SECURITY.md](SECURITY.md) says **never forward 1935**
-(RTMP ingest) to the internet, and that holds for guests too: the port is shared with OBS's own
-feeds, so forwarding it would expose them to port scans and connection floods even though every
-publish needs a key.
+[SECURITY.md](SECURITY.md) says **never forward 1935** (RTMP ingest) to the internet, and that holds
+for guests too: the port is shared with OBS's own feeds and RTMP is not encrypted.
 
-**Use a VPN into your network.** Give the guest a VPN account (WireGuard, Tailscale or your router's
-VPN) and send them Relay's address on the VPN. Nothing is exposed to the internet.
-
-RTMPS and SRT ingest for guests are not in this release.
+**A guest outside your network sends over SRT** (or SRTLA from BELABOX/Moblin): forward UDP 8890 (and
+5000 for SRTLA) only, and keep SRT encryption on. The guest's *Copy ingest details* carry the SRT
+address with the slot's key and the server's SRT passphrase ([SRT.md](SRT.md),
+[SRTLA.md](SRTLA.md)). The passphrase is per server, so a guest learns the one your own senders use:
+regenerate it after the show if they shouldn't keep it. RTMP stays for guests on your LAN.
 
 ## How CTD OBS reads it
 

@@ -151,11 +151,11 @@ export class PullLinks {
   }
 
   /** The admin's view, with the link itself (host = what OBS/VLC connect to). */
-  info(target: PullTarget, host: string, rtmpPort: number, srt: SrtStatus = srtStatusOff('SRT is not available on this server.')): PullLinkInfo {
+  info(target: PullTarget, host: string, rtmpPort: number, srt: SrtStatus = srtStatusOff('SRT is not available on this server.'), srtPassphrase: string | null = null): PullLinkInfo {
     const path = this.pathOf(target);
     const serverUrl = `rtmp://${host}:${rtmpPort}/${path}`;
     const key = this.keys.get(targetId(target)) ?? null;
-    const srtLink = key && srt.enabled && srt.port ? srtUrl(host, srt.port, 'read', path, key) : null;
+    const srtLink = key && srt.enabled && srt.port ? srtUrl(host, srt.port, 'read', path, key, undefined, srtPassphrase) : null;
     return { ...this.state(target), serverUrl, url: key ? `${serverUrl}?key=${key}` : null, srtUrl: srtLink, srt };
   }
 

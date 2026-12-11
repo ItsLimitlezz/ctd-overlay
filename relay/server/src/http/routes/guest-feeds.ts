@@ -21,6 +21,7 @@ import { audit, requireAdmin, requireUser, sendError, type RouteOptions } from '
 import { ingestHost } from './ingest.js';
 import { HttpError } from '../validation.js';
 import { srtlaStatusOf, srtStatusOf } from '../../media/srt-status.js';
+import { srtPassphraseOf } from '../../media/srt-encryption.js';
 import { mediaHostname } from '../../tunnel/public-url.js'; // Relay Pro §5: no RTMP/SRT host from the tunnel
 
 const PROFILE_ID_MAX = 128;
@@ -56,7 +57,7 @@ const guestFeedRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services
   };
 
   const ingestFor = async (req: FastifyRequest, profile: string, slot: string) =>
-    guestIngestInfo(ingestHost(services.appSettings().ingestHost, mediaHostname(req, () => services.tls.status().publicIp ?? null)), services.config.rtmpPort, profile, slot, await guests().ingestKey(profile, slot), srtStatusOf(services.media), srtlaStatusOf(services.media));
+    guestIngestInfo(ingestHost(services.appSettings().ingestHost, mediaHostname(req, () => services.tls.status().publicIp ?? null)), services.config.rtmpPort, profile, slot, await guests().ingestKey(profile, slot), srtStatusOf(services.media), srtlaStatusOf(services.media), srtPassphraseOf(services));
 
   app.get(base, { preHandler: requireUser }, async (req, reply) => {
     const id = profileId(req);

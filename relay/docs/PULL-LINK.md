@@ -80,7 +80,8 @@ Source. It can't be measured from the cloud; the test below splits the two in fi
 
 ### Media Source (SRT pull link)
 
-Same as above, with **Input Format** `mpegts` and the SRT pull link in **Input**. For SRT the FFmpeg
+Same as above, with **Input Format** `mpegts` and the SRT pull link in **Input** (it carries the
+server's SRT passphrase, `&passphrase=…`, while SRT encryption is on: [SRT.md → Encryption](SRT.md#encryption)). For SRT the FFmpeg
 Options from step 5 matter most: without them the player starts about 5 s behind.
 
 ### VLC Video Source (the alternative)

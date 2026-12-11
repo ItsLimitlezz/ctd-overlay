@@ -39,6 +39,13 @@ export interface MediaMtxApi {
   listSrtConns?(signal?: AbortSignal): Promise<RtmpConn[]>;
   /** Disconnect one SRT connection by id. */
   kickSrtConn?(id: string): Promise<boolean>;
+  /**
+   * Change path defaults at runtime (`PATCH /v3/config/pathdefaults/patch`): MediaMTX reloads, and
+   * every path whose settings changed is closed and recreated, so its publisher and readers drop
+   * (RTMP ones too). Used for SRT encryption (docs/SRT.md → Encryption). The body may hold a
+   * passphrase: never logged, loopback only.
+   */
+  patchPathDefaults?(patch: Record<string, unknown>): Promise<void>;
 }
 
 /** "10.20.30.40:61234" / "[::ffff:10.20.30.40]:61234" / "[fe80::1]:5" -> the IP alone. */
@@ -56,11 +63,12 @@ export function hostOfRemoteAddr(remoteAddr: unknown): string | null {
 export function createMediaMtxApi(port: number, fetchImpl: FetchFn = fetch): MediaMtxApi {
   const base = `http://127.0.0.1:${port}/v3`;
 
-  const call = async (method: 'GET' | 'POST', route: string, signal?: AbortSignal): Promise<Response> => {
+  const call = async (method: 'GET' | 'POST' | 'PATCH', route: string, signal?: AbortSignal, json?: unknown): Promise<Response> => {
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     const res = await fetchImpl(`${base}/${route}`, {
       method,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      ...(json === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) }),
     });
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
@@ -106,6 +114,10 @@ export function createMediaMtxApi(port: number, fetchImpl: FetchFn = fetch): Med
       const res = await call('POST', `srtconns/kick/${encodeURIComponent(id)}`);
       await res.body?.cancel().catch(() => {});
       return true;
+    },
+    async patchPathDefaults(patch) {
+      const res = await call('PATCH', 'config/pathdefaults/patch', undefined, patch);
+      await res.body?.cancel().catch(() => {});
     },
     async publisherAddress(pathName) {
       const item = (await listPaths()).find((p) => p.name === pathName);
