@@ -14,6 +14,14 @@
 // the mode doesn't apply and the file takes the config directory's permissions, 07 §7.7), accepted
 // only from a loopback address. Whoever can read the config directory can read the master key
 // there anyway.
+//
+// Managed mode (Relay Pro §2, relay: createRelayIdentity, on when SKP_RELAY_IDENTITY_FILE is set):
+// people sign in to Relay Pro once, and Relay's signed identity header (relay-identity.js) is who
+// is asking. Each Relay user is an Overlay user, found by Relay's user id (relayId) and made or
+// brought up to date when seen: Relay admin → admin, operator → operator, the one who set Relay Pro
+// up → the owner. Overlay's own setup is off (no setup code), and so is its own sign-in, except the
+// owner's from the local network straight to this port (break-glass, when Relay is down). API
+// tokens and the command line's local token work as before.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { BlockList, isIP } from 'node:net';
@@ -23,6 +31,7 @@ import { FORWARDING, isPrivateAddress } from '../net.js';
 import { isEncrypted } from '../secrets.js';
 import { cliActor } from './audit.js';
 import { BusyError, createHasher, passwordProblem } from './passwords.js';
+import { IDENTITY_HEADER } from './relay-identity.js';
 import { ASSIGNABLE, SCOPES, scopesOf } from './roles.js';
 import { createThrottle } from './throttle.js';
 import { base32Encode, newSecret, otpauthUri, verifyTotp } from './totp.js';
@@ -39,6 +48,8 @@ const MAX_TOKENS = 100;
 const MAX_SESSIONS = 50; // per user: the oldest go first
 export const LOCAL_TOKEN_FILE = 'local-token';
 const ULID_CHARS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+const MANAGED_LOGIN = 'Overlay\'s own sign-in is off in Relay Pro: sign in to Relay Pro and open the Studio there. Only the owner can sign in here, from the local network, while Relay Pro is down.';
 
 export class AuthError extends Error {
   constructor(message, code, status = 422, extra = {}) {
@@ -92,7 +103,8 @@ export function parseCookies(header) {
 
 // Over HTTPS the session cookie is Secure with the __Host- prefix (07 §7.3); secrets encrypts the
 // TOTP secret at rest (07 §7.7).
-export function createAuth({ store, audit, secrets, log, now = Date.now, hasher = createHasher(), configDir }) {
+export function createAuth({ store, audit, secrets, log, now = Date.now, hasher = createHasher(), configDir, relay }) {
+  const managed = Boolean(relay);
   const cookieName = (secure) => (secure ? '__Host-skp_session' : 'skp_session');
   const seal = (secret, userId) => (secrets ? secrets.encrypt(secret, `totp:${userId}`) : secret);
   const unseal = (stored, userId) => (secrets && isEncrypted(stored) ? secrets.decrypt(stored, `totp:${userId}`) : stored);
@@ -215,14 +227,17 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
       if (m[1].startsWith('skp_cli_')) return local(m[1], req);
       return apiToken(m[1], req);
     }
+    // Managed mode: Relay Pro's signed identity, when the request carries one (and refused when it
+    // carries a bad one). Outside managed mode the header means nothing and is ignored.
+    if (managed && req.headers[IDENTITY_HEADER] !== undefined) return relayPrincipal(req);
     // Only the name for the request's scheme: over HTTPS that is the __Host- one, which plain HTTP
     // (another port, another app on this host) can't plant in a browser (07 §7.3).
     const jar = parseCookies(req.headers.cookie);
     const value = jar[cookieName(Boolean(req.client?.https))];
-    return value ? session(value, touch) : {};
+    return value ? session(value, touch, req) : {};
   }
 
-  function session(value, touch) {
+  function session(value, touch, req) {
     const id = sessionsByHash.get(sha256(value));
     const doc = id && store.get('sessions', id);
     if (!doc) return { error: 'Your session has ended. Sign in again.', clear: true };
@@ -234,6 +249,10 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     if (!user) {
       dropSession(doc.id);
       return { error: 'Your session has ended. Sign in again.', clear: true };
+    }
+    // Managed mode: only the owner's break-glass session, and only from the local network.
+    if (managed && (user.data.role !== 'owner' || !isPrivateAddress(String(req?.client?.ip ?? '')))) {
+      return { error: 'Overlay\'s own sign-in is off in Relay Pro: sign in to Relay Pro and open the Studio there.', clear: user.data.role !== 'owner' };
     }
     if (touch && now() - doc.data.lastSeenAt >= TOUCH_MS) store.put('sessions', doc.id, { ...doc.data, lastSeenAt: now() });
     return { principal: { kind: 'session', user: userView(user), role: user.data.role, scopes: new Set(scopesOf(user.data.role)), label: user.data.username, csrf: doc.data.csrf, sessionId: doc.id } };
@@ -269,6 +288,71 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     return { principal: { kind: 'local', role: 'owner', scopes: new Set(SCOPES), label: cliLabel } };
   }
 
+  // ---- Relay Pro's identity (managed mode) -------------------------------------------------
+  function relayPrincipal(req) {
+    const result = relay.of(req);
+    if (result.error) return { error: result.error };
+    if (!result.identity) return {};
+    const doc = relayUser(result.identity, { ip: req.client?.ip });
+    return { principal: { kind: 'relay', user: userView(doc), role: doc.data.role, scopes: new Set(scopesOf(doc.data.role)), label: doc.data.username, csrf: relay.csrfFor(result.identity.sid), relayId: result.identity.uid } };
+  }
+
+  // A username for a Relay user: Relay's, lowercased into Overlay's rules, with -2, -3 … when another
+  // account has it.
+  function freeName(name, selfId) {
+    let base = String(name).toLowerCase().replace(/[^a-z0-9._-]/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 60);
+    if (!base) base = 'user';
+    for (let i = 1; ; i++) {
+      const candidate = i === 1 ? base : `${base}-${i}`;
+      const taken = findUser(candidate);
+      if (!taken || taken.id === selfId) return candidate;
+    }
+  }
+
+  // The Overlay user for a Relay user, made or brought up to date (role, owner, name). Synchronous
+  // from the first read to the last write: nothing comes in between.
+  function relayUser({ uid, name, role, owner }, { ip } = {}) {
+    const actor = 'relay-pro';
+    const want = owner ? 'owner' : role;
+    const users = [...all('users')];
+    let doc = users.find((d) => d.data.relayId === uid);
+    const currentOwner = users.find((d) => d.data.role === 'owner');
+    if (owner && currentOwner && currentOwner.data.relayId !== uid) {
+      if (!currentOwner.data.relayId) {
+        // Overlay's owner from before Relay Pro (its own setup, or moved over): this person's account.
+        if (doc) {
+          const { relayId, ...rest } = doc.data;
+          store.put('users', doc.id, rest);
+        }
+        doc = store.put('users', currentOwner.id, { ...currentOwner.data, relayId: uid });
+        audit.record({ action: 'user.relay-link', actor, ip, target: doc.id, username: doc.data.username });
+      } else {
+        // Relay Pro's owner changed (the first admin removed or made an operator): one owner, Relay's.
+        const was = store.put('users', currentOwner.id, { ...currentOwner.data, role: 'admin' });
+        endSessions(was.id);
+        audit.record({ action: 'user.role', actor, ip, target: was.id, username: was.data.username, role: 'admin' });
+      }
+    }
+    if (!doc) {
+      doc = store.put('users', newId('usr'), { username: freeName(name), role: want, relayId: uid, createdAt: new Date(now()).toISOString() }, { ifRev: 0 });
+      audit.record({ action: 'user.create', actor, ip, target: doc.id, username: doc.data.username, role: want });
+      log.info('a Relay Pro user seen for the first time', { user: doc.id, role: want });
+      return doc;
+    }
+    const next = { ...doc.data };
+    if (next.role !== want) next.role = want;
+    const wantName = freeName(name, doc.id);
+    if (next.username !== wantName) next.username = wantName;
+    if (next.role === doc.data.role && next.username === doc.data.username) return doc;
+    const saved = store.put('users', doc.id, next);
+    if (next.role !== doc.data.role) {
+      endSessions(doc.id);
+      audit.record({ action: 'user.role', actor, ip, target: doc.id, username: next.username, role: next.role });
+    }
+    if (next.username !== doc.data.username) audit.record({ action: 'user.rename', actor, ip, target: doc.id, username: next.username, from: doc.data.username });
+    return saved;
+  }
+
   // ---- setup (07 §7.2) ---------------------------------------------------------------------
   function newSetupCode() {
     const raw = base32Encode(randomBytes(8)).slice(0, 12); // 60 random bits
@@ -277,6 +361,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
   const normalizeCode = (c) => String(c).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
   async function createOwner({ code, username, password } = {}, { ip, ua, keep, https } = {}) {
+    if (managed) throw new AuthError('Relay Pro is set up already: the one who set it up is the owner here too. Sign in to Relay Pro.', 'managed', 409);
     if (ownerDoc()) throw new AuthError('The owner account exists already: sign in instead.', 'setup-done', 409);
     // From this machine or its local network only (07 §7.2), so a stranger who sees the code in a
     // log can't claim an exposed fresh install. In local mode only this machine reaches setup, and
@@ -309,6 +394,9 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
   // ---- signing in (07 §7.3, §7.4) ----------------------------------------------------------
   async function login({ username, password, code, keep } = {}, { ip, ua, https } = {}) {
     const name = typeof username === 'string' ? username.trim().toLowerCase() : '';
+    // Managed mode: Relay Pro signs people in. Only the owner, from the local network, as a way in
+    // when Relay Pro can't (break-glass); refused before any password is looked at otherwise.
+    if (managed && !isPrivateAddress(String(ip ?? ''))) throw new AuthError(MANAGED_LOGIN, 'managed', 403);
     const keys = [`account:${name}`, `ip:${ip}`];
     const wait = throttle.wait(...keys);
     if (wait) {
@@ -331,6 +419,10 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     if (!user || user.data.passwordId !== doc.data.passwordId) {
       failed('password');
       throw new AuthError('The username or password is wrong.', 'bad-credentials', 401);
+    }
+    if (managed && user.data.role !== 'owner') {
+      audit.record({ action: 'login.failure', actor: name, ip, reason: 'managed' });
+      throw new AuthError(MANAGED_LOGIN, 'managed', 403);
     }
     if (user.data.totp) {
       if (code === undefined || code === null || code === '') throw new AuthError('Enter the six-digit code from your authenticator app, or a recovery code.', 'totp-required', 401);
@@ -377,11 +469,13 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     scopes: [...who.scopes],
     ...(who.csrf ? { csrf: who.csrf } : {}),
     ...(who.sessionId ? { expiresAt: new Date(store.get('sessions', who.sessionId).data.expiresAt).toISOString() } : {}),
-    ...(!ownerDoc() ? { setupNeeded: true } : {}),
+    ...(!managed && !ownerDoc() ? { setupNeeded: true } : {}),
+    ...(managed ? { managed: true } : {}),
   });
 
   // The signed-in user's record, for what only a person (not a token or the command line) does.
   function self(who) {
+    if (who.kind === 'relay') throw new AuthError('Your account is Relay Pro\'s: change your password, two-factor and sessions in Relay Pro.', 'managed', 403);
     if (who.kind !== 'session') throw new AuthError('Sign in as yourself for this (not with a token or from the command line).', 'session-only', 403);
     return userDoc(who.user.id);
   }
@@ -424,7 +518,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
 
   // The admin UI's look for this user (08 §8.6): theme, accent colour, density.
   function setPreferences(who, prefs = {}) {
-    const doc = self(who);
+    const doc = who.kind === 'relay' ? userDoc(who.user.id) : self(who); // the look is Overlay's, for a Relay Pro user too
     const next = { ...(doc.data.preferences || {}) };
     const choices = { theme: ['system', 'light', 'dark'], density: ['comfortable', 'compact'] };
     for (const [k, v] of Object.entries(prefs)) {
@@ -571,7 +665,7 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
   // Whose tokens a principal works with: the signed-in user's; from the command line, the owner's.
   function holder(who) {
     if (who.kind === 'token') throw new AuthError('A token can\'t manage tokens: sign in, or use the command line.', 'session-only', 403);
-    if (who.kind === 'session') return userDoc(who.user.id);
+    if (who.kind === 'session' || who.kind === 'relay') return userDoc(who.user.id);
     const owner = ownerDoc();
     if (!owner) throw new AuthError('There is no owner yet: run skp setup first.', 'setup-needed', 409);
     return owner;
@@ -656,7 +750,8 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     clearCookie,
     authenticate,
     describe,
-    setupNeeded: () => !ownerDoc(),
+    setupNeeded: () => !managed && !ownerDoc(),
+    managed,
     createOwner,
     login,
     logout,
@@ -679,7 +774,8 @@ export function createAuth({ store, audit, secrets, log, now = Date.now, hasher 
     // token for the command line.
     start() {
       for (const s of all('sessions')) if (expired(s.data)) dropSession(s.id);
-      if (!ownerDoc()) {
+      // Managed mode: Relay Pro's setup made the owner; its setup code is the only one.
+      if (!managed && !ownerDoc()) {
         setup = { code: newSetupCode(), expiresAt: now() + SETUP_MS, used: false };
         log.warn(`No owner account yet. Create it within an hour with this setup code: ${setup.code}  (skp setup, or the admin UI)`, { setupCode: setup.code });
       }

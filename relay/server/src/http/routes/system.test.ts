@@ -99,7 +99,7 @@ describe('GET /api/system/studio', () => {
     expect(none.json()).toMatchObject({ state: 'disabled', pid: null, restarts: 0 });
 
     const status = { state: 'running', pid: 4242, port: 4848, restarts: 2, lastExit: { code: 1, signal: null, at: '2026-12-10T21:00:00.000Z', uptimeMs: 5000 }, problem: null, since: '2026-12-10T21:00:01.000Z' } as const;
-    bindStudio(t.services, { config: {} as Studio['config'], start: () => {}, stop: async () => {}, status: () => status, addChildEnv: () => {} });
+    bindStudio(t.services, { config: {} as Studio['config'], identity: { file: '', ensure: () => {}, headersFor: () => ({}) }, start: () => {}, stop: async () => {}, status: () => status, addChildEnv: () => {} });
     const res = await t.app.inject({ method: 'GET', url: '/api/system/studio', headers: { cookie } });
     expect(res.json()).toEqual(status);
   });

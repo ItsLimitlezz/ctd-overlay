@@ -210,7 +210,11 @@ describe('createStudio', () => {
       SKP_FFMPEG: '/opt/ctd/tools/ffmpeg',
       SKP_HOSTS: '192.0.2.20',
       SKP_RELAY_INTERNAL_URL: 'http://127.0.0.1:8443',
+      // Relay Pro §2: managed mode, the identity secret's file (made 0600 before the start).
+      SKP_RELAY_IDENTITY_FILE: path.join(dataDir, 'overlay-config', 'relay-identity.key'),
     });
+    expect(studio.identity.file).toBe(env.SKP_RELAY_IDENTITY_FILE);
+    if (process.platform !== 'win32') expect(fs.statSync(env.SKP_RELAY_IDENTITY_FILE!).mode & 0o777).toBe(0o600);
     expect(env.RELAY_SECRET).toBeUndefined();
     await studio.stop();
     expect(studio.status().state).toBe('stopped');

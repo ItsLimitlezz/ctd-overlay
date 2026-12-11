@@ -49,14 +49,17 @@ What the proxy does (`studio/proxy.ts`):
   client headers), and Relay's session cookie (`ctd_session`).
 - Sets: `Host` to Overlay's own address; `Origin` to Overlay's own when it was Relay's own (else
   it is left as it was, and Overlay refuses it); `X-Forwarded-For`/`-Proto`/`-Host` as Relay saw
-  the client (Relay's `TRUST_PROXY` applies); then `studioRequestHeaders(req)`
-  (`studio/identity.ts`, empty until section 2 adds Relay's signed identity header there).
+  the client (Relay's `TRUST_PROXY` applies); then `studioRequestHeaders()` (`studio/identity.ts`):
+  on `/studio/`, Relay's signed identity header for the signed-in person (section 2,
+  [SIGN-IN.md](SIGN-IN.md)).
 - Answers with Overlay's own headers (its CSP, CORS on overlay pages), not Relay's.
 - Overlay down: **502** `{ "error": "…", "code": "studio_unavailable", "studio": { "state",
   "restarts" } }`. Studio off: **503** `{ "code": "studio_disabled" }`. A path that leaves its
   prefix after `..` is resolved: **404**.
-- Relay's sign-in isn't asked for on these paths yet: Overlay signs people in itself (until
-  section 2).
+- `/studio/…` needs a Relay sign-in (signed out: a page load goes to `/login?next=/studio/…`, an
+  API call gets Relay's 401; Overlay's own `skp_pat_` tokens on `/studio/api/` pass through for
+  Overlay to check). `/o/`, `/sdk/` and `/media/` need none. One sign-in:
+  [SIGN-IN.md](SIGN-IN.md).
 
 Overlay behind the prefix: with `SKP_BASE_PATH=/studio`, a request its trusted proxy
 (`SKP_TRUST_PROXY`) forwards with `X-Forwarded-Prefix: /studio` has its redirects under
@@ -64,7 +67,9 @@ Overlay behind the prefix: with `SKP_BASE_PATH=/studio`, a request its trusted p
 (`X-Forwarded-Host`), where Relay serves `/o/` too. The admin UI loads its files by relative
 URLs and sends its API calls under its own page's path, so it works at `/` and at `/studio/`
 alike. Overlay sees the real client address, so its LAN-only rules hold: with
-`SKP_EXPOSURE=lan`, someone reaching Relay from the internet gets Overlay's "local network only".
+`SKP_EXPOSURE=lan`, someone reaching Relay from the internet gets Overlay's "local network only",
+except on a request Relay signed for a signed-in person (section 2: Relay has authenticated them,
+through its tunnel too).
 
 ## Settings
 
@@ -90,6 +95,7 @@ What Overlay gets (`studio/config.ts`, `studioChildEnv`):
 | `SKP_HOST` | `0.0.0.0` unless set (the proxy connects to 127.0.0.1, so it must include loopback) |
 | `SKP_FFMPEG` | Relay's `FFMPEG_BIN` unless set |
 | `SKP_LOG_LEVEL` | from Relay's `LOG_LEVEL` unless set |
+| `SKP_RELAY_IDENTITY_FILE` | `$DATA_DIR/overlay-config/relay-identity.key` (0600): the identity header's secret; turns on Overlay's managed mode ([SIGN-IN.md](SIGN-IN.md)) |
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the
 like): Relay's own secrets stay with Relay. More variables for Overlay are added in `main.ts`,
@@ -105,8 +111,8 @@ in `studioChildEnv` (functions read at every start).
 ## Running it
 
 - From the repository: `cd relay && npm run dev` starts Relay, which finds `../overlay` and runs
-  it. Open `http://localhost:8443/studio/` (with `TLS_MODE=off`). The setup code for Overlay's
-  owner is in the log, like Relay's.
+  it. Open `http://localhost:8443/studio/` (with `TLS_MODE=off`) and sign in to Relay: the Studio
+  opens as that person (Relay's setup code is the only one).
 - The image: `docker build -t relay-pro .` from the repository root (the root `Dockerfile`:
   Relay's image with Overlay copied to `/app/overlay`; nothing is installed for it). Publish 4848
   besides Relay's ports.

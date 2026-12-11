@@ -30,6 +30,8 @@ const SETTINGS = {
   // Relay Pro §3: set by Relay Pro's supervisor only (environment only): the built-in link to Relay.
   relayInternalUrl: ['SKP_RELAY_INTERNAL_URL', null, false],
   relayInternalTokenFile: ['SKP_RELAY_INTERNAL_TOKEN_FILE', null, false],
+  // Relay Pro §2: set by Relay Pro's supervisor only: its identity secret's file. Managed mode.
+  relayIdentityFile: ['SKP_RELAY_IDENTITY_FILE', null, false],
   timezone: ['TZ', 'timezone', true],
   githubToken: ['SKP_GITHUB_TOKEN', null, false], // a secret: for template sources in private repos
   githubClientId: ['SKP_GITHUB_CLIENT_ID', null, true], // an OAuth app's id (no secret): "Sign in with GitHub"
@@ -129,6 +131,12 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
   // lan mode (public mode has TLS, local mode listens on this machine only), and said at startup.
   // Relay Pro §3: the link to the Relay this Overlay runs inside (connectors/builtin-relay.js).
   const relayInternal = parseRelayInternal(get('relayInternalUrl'), get('relayInternalTokenFile'), p);
+  // Relay Pro §2: managed mode. Relay's identity header comes from its proxy on this machine, so a
+  // loopback address must be a trusted proxy (Relay Pro sets SKP_TRUST_PROXY with 127.0.0.1,::1).
+  const relayIdentityFile = str(get('relayIdentityFile'));
+  if (relayIdentityFile !== undefined && !trustProxy.some((a) => isLoopback(a))) {
+    throw new ConfigError(`${get('relayIdentityFile').source} is set (Relay Pro's managed mode): SKP_TRUST_PROXY must include 127.0.0.1 or ::1, where Relay Pro's proxy connects from.`);
+  }
   const allowPlainInternet = parseBool(get('allowPlainInternet'), false);
   if (allowPlainInternet) {
     if (exposure !== 'lan') throw new ConfigError(`${get('allowPlainInternet').source} is only for SKP_EXPOSURE=lan (a port forward without HTTPS); public mode has its own TLS.`);
@@ -140,7 +148,8 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
     tlsCert: tlsCert ? p.resolve(tlsCert) : undefined, tlsKey: tlsKey ? p.resolve(tlsKey) : undefined, hosts,
     publicUrl, trustProxy, basePath, masterKey, masterKeyFile: masterKeyFile ? p.resolve(masterKeyFile) : undefined,
     ffmpeg, logLevel, store, timezone, githubToken, githubClientId, templateCheckMinutes, allowPrivateDownloads, auditDays, allowPlainInternet,
-    ...(relayInternal ? { relayInternal } : {}), warnings: Object.freeze(warnings),
+    ...(relayInternal ? { relayInternal } : {}),
+    ...(relayIdentityFile !== undefined ? { relayIdentityFile: p.resolve(relayIdentityFile) } : {}), warnings: Object.freeze(warnings),
   });
 }
 
