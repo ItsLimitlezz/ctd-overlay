@@ -112,6 +112,13 @@ connection keeps working; choose per overlay which profile feeds it when you are
 
 If CTD Relay says the token was revoked, press **Connect again** on the connection's page.
 
+**Inside Relay Pro** (CTD Relay and CTD Overlay as one install): nothing to do. Relay Pro starts
+CTD Overlay with `SKP_RELAY_INTERNAL_URL` (Relay's API on this machine, `http://127.0.0.1:<port>/api/v1`)
+and `SKP_RELAY_INTERNAL_TOKEN_FILE` (the token Relay wrote for it), and the connection **CTD Relay
+(built in)** follows every profile by itself, with no code to approve. It can be turned off or
+renamed, and its chat and alert settings changed, but not deleted; its address and token are Relay
+Pro's. Set both variables or neither; the address must be on this machine.
+
 **Spotify now playing:** connect Spotify for a profile in **CTD Relay → Settings → Spotify**
 (CTD Relay v1.8 or newer). What it plays then feeds that profile's overlays as **now playing**
 (title, artists, album art, progress), for any template that shows the track, with no Spotify
@@ -172,6 +179,27 @@ changes. The newer plugin picks **Local network** unless you choose Public, per 
 `SKP_PUBLIC_URL` must be `https://`: CTD Overlay doesn't start with an `http://` one, and never
 shares a public address over plain HTTP (a public IP address in `SKP_HOSTS` is not used as the
 local one).
+
+### Shows find their stream
+
+With CTD Relay connected, going live in CTD Relay starts the show it belongs to: no button. When a
+profile goes from offline (or starting) to live, CTD Overlay looks for the show:
+
+1. one whose overlays are fed by exactly that profile (**Fed by: Relay · DPRTMNT**), tonight;
+2. else the one whose go-live is nearest to the stream's start, within 90 minutes either side,
+   not live yet, fed by every connection or by that profile among others.
+
+The show's go-live moves to when the stream started (Relay's own start time, when it is from the
+last five minutes), REC starts from 0:00 then, and the countdown ends; the set times stay as
+typed. Live says so (*Went live at 9:30 PM (planned 9:35 PM) — matched to Relay · DPRTMNT*), with
+**Undo** for 10 minutes. Two shows as near: neither starts, the server log warns, and Live asks
+which (**Use this show**). It never changes what feeds a show. A restart in the middle of a stream
+changes nothing: only a change to live counts.
+
+It is the show's **Find its stream** setting (Details; API `findsStream`, command line
+`--finds-stream on|off`): on for a show made now, off for one made before this version. A show that
+also has **REC starts when CTD Relay goes live** gets REC started once. The server log says
+`a show found its stream: CTD Relay went live`, and the audit log `show.found-stream`.
 
 ### Follow OBS scenes
 

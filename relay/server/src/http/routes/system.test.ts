@@ -3,6 +3,7 @@ import { SESSION_COOKIE, type TranscodeCapabilities } from '../../../../shared/a
 import type { Role } from '../../../../shared/types.js';
 import { createTestApi, type TestApi } from '../../api/test-helpers.js';
 import { TranscodeCapabilityService, setTranscodeCapabilitiesFor, type RunFn } from '../../media/transcode-capabilities.js';
+import { bindStudio, type Studio } from '../../studio/index.js';
 
 let t: TestApi;
 
@@ -82,8 +83,24 @@ describe('GET /api/v1/system/transcode-capabilities', () => {
 
   it('is in the OpenAPI document', async () => {
     const doc = (await t.app.inject({ method: 'GET', url: '/api/v1/openapi.json' })).json<{ info: { version: string }; paths: Record<string, unknown>; components: { schemas: Record<string, unknown> } }>();
-    expect(doc.info.version).toMatch(/^1\.19 /);
+    expect(doc.info.version).toMatch(/^1\.20 /);
     expect(doc.paths['/system/transcode-capabilities']).toBeDefined();
     expect(doc.components.schemas.TranscodeCapabilities).toBeDefined();
+  });
+});
+
+describe('GET /api/system/studio', () => {
+  it('needs a signed-in user; disabled when no Studio runs here, else the supervisor\'s status', async () => {
+    expect((await t.app.inject({ method: 'GET', url: '/api/system/studio' })).statusCode).toBe(401);
+    const cookie = login('operator');
+    const none = await t.app.inject({ method: 'GET', url: '/api/system/studio', headers: { cookie } });
+    expect(none.statusCode).toBe(200);
+    expect(none.headers['cache-control']).toBe('no-store');
+    expect(none.json()).toMatchObject({ state: 'disabled', pid: null, restarts: 0 });
+
+    const status = { state: 'running', pid: 4242, port: 4848, restarts: 2, lastExit: { code: 1, signal: null, at: '2026-12-10T21:00:00.000Z', uptimeMs: 5000 }, problem: null, since: '2026-12-10T21:00:01.000Z' } as const;
+    bindStudio(t.services, { config: {} as Studio['config'], start: () => {}, stop: async () => {}, status: () => status, addChildEnv: () => {} });
+    const res = await t.app.inject({ method: 'GET', url: '/api/system/studio', headers: { cookie } });
+    expect(res.json()).toEqual(status);
   });
 });

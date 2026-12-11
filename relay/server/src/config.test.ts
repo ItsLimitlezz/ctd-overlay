@@ -52,3 +52,17 @@ describe('ASSETS_QUOTA_BYTES', () => {
     expect(() => loadConfig({ ASSETS_QUOTA_BYTES: '-5' })).toThrow();
   });
 });
+
+describe('remote access (Relay Pro §5)', () => {
+  it('no tunnel token by default; port 8090; ./tools/cloudflared', () => {
+    const c = loadConfig({});
+    expect(c.tunnel).toEqual({ token: null, port: 8090, bin: path.resolve('tools', process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared') });
+    expect(loadConfig({ TUNNEL_TOKEN: '  ' }).tunnel?.token).toBeNull();
+  });
+  it('reads TUNNEL_TOKEN, TUNNEL_PORT and CLOUDFLARED_BIN', () => {
+    const c = loadConfig({ TUNNEL_TOKEN: ' eyJhIjoiYiJ9 ', TUNNEL_PORT: '9090', CLOUDFLARED_BIN: '/opt/ctd/tools/cloudflared' });
+    expect(c.tunnel).toEqual({ token: 'eyJhIjoiYiJ9', port: 9090, bin: '/opt/ctd/tools/cloudflared' });
+    expect(() => loadConfig({ TUNNEL_PORT: '0' })).toThrow();
+    expect(() => loadConfig({ TUNNEL_PORT: '70000' })).toThrow();
+  });
+});

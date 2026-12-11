@@ -647,6 +647,11 @@ export interface ApiTokenInfo {
   createdAt: string;
   createdBy: string | null;
   lastUsedAt: string | null;
+  /**
+   * Relay Pro §3: the token Relay issues for its built-in Overlay ("Relay Pro Studio (built in)").
+   * Set (true) on GET /api/tokens only; it can't be revoked there (server/src/studio/internal-link.ts).
+   */
+  builtIn?: boolean;
 }
 
 export type TlsMode ='auto' | 'letsencrypt' | 'self-signed' | 'manual' | 'off';

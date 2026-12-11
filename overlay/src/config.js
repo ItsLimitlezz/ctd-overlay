@@ -21,11 +21,15 @@ const SETTINGS = {
   tlsCert: ['SKP_TLS_CERT', 'tls-cert', true],
   tlsKey: ['SKP_TLS_KEY', 'tls-key', true],
   trustProxy: ['SKP_TRUST_PROXY', 'trust-proxy', true],
+  basePath: ['SKP_BASE_PATH', 'base-path', true], // where a trusted proxy serves the admin UI and API (Relay Pro: /studio)
   masterKey: ['SKP_MASTER_KEY', null, false], // a secret: environment only, never a file or a flag
   masterKeyFile: ['SKP_MASTER_KEY_FILE', 'master-key-file', true],
   ffmpeg: ['SKP_FFMPEG', 'ffmpeg', true],
   logLevel: ['SKP_LOG_LEVEL', 'log-level', true],
   store: ['SKP_STORE', 'store', true],
+  // Relay Pro §3: set by Relay Pro's supervisor only (environment only): the built-in link to Relay.
+  relayInternalUrl: ['SKP_RELAY_INTERNAL_URL', null, false],
+  relayInternalTokenFile: ['SKP_RELAY_INTERNAL_TOKEN_FILE', null, false],
   timezone: ['TZ', 'timezone', true],
   githubToken: ['SKP_GITHUB_TOKEN', null, false], // a secret: for template sources in private repos
   githubClientId: ['SKP_GITHUB_CLIENT_ID', null, true], // an OAuth app's id (no secret): "Sign in with GitHub"
@@ -96,6 +100,11 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
     if (!publicUrl) throw new ConfigError('SKP_EXPOSURE=public requires SKP_PUBLIC_URL: the https:// address people and services reach this platform at.');
   }
   const hosts = parseHosts(get('hosts'));
+  // Behind a trusted proxy that serves the platform under a path (Relay Pro: /studio). Only a
+  // request that proxy forwards with X-Forwarded-Prefix set to it is answered for that path
+  // (http/base-path.js); this port keeps answering at / as before.
+  const basePath = parseBasePath(get('basePath'));
+  if (basePath && !trustProxy.length) throw new ConfigError(`${get('basePath').source} is the path a trusted proxy serves this platform under: set SKP_TRUST_PROXY to that proxy's address too (127.0.0.1 when it runs on this machine).`);
 
   // secrets
   const masterKey = parseMasterKey(get('masterKey'));
@@ -118,6 +127,8 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
   // A router's port forward to a lan-mode platform, without TLS: requests from the internet are
   // served over plain HTTP, so passwords, sessions and overlay keys cross it unencrypted. Only in
   // lan mode (public mode has TLS, local mode listens on this machine only), and said at startup.
+  // Relay Pro §3: the link to the Relay this Overlay runs inside (connectors/builtin-relay.js).
+  const relayInternal = parseRelayInternal(get('relayInternalUrl'), get('relayInternalTokenFile'), p);
   const allowPlainInternet = parseBool(get('allowPlainInternet'), false);
   if (allowPlainInternet) {
     if (exposure !== 'lan') throw new ConfigError(`${get('allowPlainInternet').source} is only for SKP_EXPOSURE=lan (a port forward without HTTPS); public mode has its own TLS.`);
@@ -127,8 +138,9 @@ export function loadConfig({ argv = process.argv.slice(2), env = process.env, pl
   return Object.freeze({
     port, host, exposure, dataDir, configDir,
     tlsCert: tlsCert ? p.resolve(tlsCert) : undefined, tlsKey: tlsKey ? p.resolve(tlsKey) : undefined, hosts,
-    publicUrl, trustProxy, masterKey, masterKeyFile: masterKeyFile ? p.resolve(masterKeyFile) : undefined,
-    ffmpeg, logLevel, store, timezone, githubToken, githubClientId, templateCheckMinutes, allowPrivateDownloads, auditDays, allowPlainInternet, warnings: Object.freeze(warnings),
+    publicUrl, trustProxy, basePath, masterKey, masterKeyFile: masterKeyFile ? p.resolve(masterKeyFile) : undefined,
+    ffmpeg, logLevel, store, timezone, githubToken, githubClientId, templateCheckMinutes, allowPrivateDownloads, auditDays, allowPlainInternet,
+    ...(relayInternal ? { relayInternal } : {}), warnings: Object.freeze(warnings),
   });
 }
 
@@ -247,6 +259,23 @@ function isLoopback(host) {
   return isIP(host) === 4 && host.startsWith('127.');
 }
 
+// Relay Pro §3: SKP_RELAY_INTERNAL_URL (Relay's API on loopback, ending in /api/v1) and
+// SKP_RELAY_INTERNAL_TOKEN_FILE (the file Relay writes the token to), both or neither. The URL
+// must be on this machine: the token travels over plain HTTP, never to another host.
+function parseRelayInternal(urlPick, filePick, p) {
+  const v = str(urlPick);
+  const file = str(filePick);
+  if (v === undefined && file === undefined) return undefined;
+  if (v === undefined || file === undefined) throw new ConfigError('Set both SKP_RELAY_INTERNAL_URL and SKP_RELAY_INTERNAL_TOKEN_FILE (Relay Pro sets them), or neither.');
+  let url;
+  try { url = new URL(v); } catch { throw new ConfigError(`${urlPick.source} must be a URL like http://127.0.0.1:41234/api/v1 (got "${v}").`); }
+  const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new ConfigError(`${urlPick.source} must start with http:// (got "${v}").`);
+  if (!isLoopback(host)) throw new ConfigError(`${urlPick.source} must be on this machine (127.0.0.1, ::1 or localhost): the built-in link sends its token over plain HTTP (got "${v}").`);
+  if (url.username || url.password || url.search || url.hash || !/\/api\/v1\/?$/.test(url.pathname)) throw new ConfigError(`${urlPick.source} must be Relay's API address, ending in /api/v1 (got "${v}").`);
+  return Object.freeze({ url: `${url.origin}${url.pathname.replace(/\/+$/, '')}`, tokenFile: p.resolve(file) });
+}
+
 function parsePublicUrl(picked) {
   const v = str(picked);
   if (v === undefined) return undefined;
@@ -257,6 +286,17 @@ function parsePublicUrl(picked) {
     throw new ConfigError(`${picked.source} must be an origin only, with no path, query or fragment (got "${v}").`);
   }
   return url.origin;
+}
+
+// A path prefix like /studio: segments of letters, digits and . _ ~ -, no trailing slash. "" and
+// "/" are none.
+function parseBasePath(picked) {
+  const v = str(picked);
+  if (v === undefined || v === '/') return '';
+  if (!/^(\/[A-Za-z0-9._~-]+)+$/.test(v) || v.split('/').some((s) => s === '.' || s === '..')) {
+    throw new ConfigError(`${picked.source} must be a path like /studio: it starts with "/", has no trailing "/", and its parts are letters, digits and . _ ~ - (got "${v}").`);
+  }
+  return v;
 }
 
 // Written the way net.js writes a request's address (normalizeIp), so "::ffff:172.17.0.1" or

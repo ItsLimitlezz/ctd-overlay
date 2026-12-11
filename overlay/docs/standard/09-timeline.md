@@ -52,6 +52,48 @@ broadcast advances with every browser closed and survives a restart mid-show.
   whatever it was, and a reset is cleared. Only that change counts: a show already live when the
   platform starts or when the setting is turned on keeps its REC, and going offline leaves REC
   as it is. Audited as `show.rec-relay`; the show's `rev` stays (live control).
+- **Finds its stream** (`findsStream`, a boolean; `true` when a show is created without it,
+  stored; a show saved without the field is `false`). When a CTD Relay profile
+  (`<connection>/<profile>`, 06 §6.11) goes from not live to `live`, the server finds the show it
+  belongs to. Only that change counts: the first status seen of a profile (the platform starting,
+  its connection coming back) never does, so a restart mid-stream changes nothing. The stream's
+  start `at` is the profile's `startedAt` when it is at most five minutes old, else now. Among
+  the shows whose members' bindings take that profile (01 §1.3), a show is **startable** when it
+  isn't live, or is live only because `auto` reached its go-live (`recStartedAt` equals
+  `goLiveAt`, within 90 minutes of `at`, and no stream found it):
+  1. a startable show fed by **exactly** that profile (its bindings are not `"all"` and take that
+     profile only) whose night it is: `at` falls within its day (its date, day boundary and zone,
+     §9.2) or its go-live is within 90 minutes of `at`. Among several, the nearest go-live (one
+     with none comes last);
+  2. else the startable show whose go-live (§9.2) is nearest to `at` (to the minute), at most
+     **90 minutes** before or after it, fed by `"all"` or by that profile among others.
+
+  Two shows as near (to the minute) at either step: **neither** is started. The server logs a
+  warning, and, when either finds its stream, the stream is offered for 10 minutes
+  (`GET /stream-matches`: `{ id, profile, name, at, until, shows: [{ id, name, timezone,
+  goLiveAt?, findsStream }] }`); `POST /stream-matches/:id/use { show }` starts that show as
+  below (`matchedBy: "chosen"`, whatever its `findsStream`), `DELETE /stream-matches/:id` none.
+  The show found is started only when its `findsStream` is `true`:
+  - its `goLive` becomes `at`'s wall-clock time in its zone (`HH:MM`), and the go-live it had is
+    kept as `plannedGoLive` (the first one, when a stream found it before), unless, moved, it
+    would not resolve to `at`'s minute on its date or would move a lineup slot to another
+    instant (the day boundary moving across a slot): then `goLive` stays and `foundStream`
+    says `goLiveKept: true`. Lineup times are never changed;
+  - REC is set from 0:00 at `at` and a reset is cleared, as **REC follows CTD Relay** does; on
+    `auto`, the go-live has passed, so the countdown ends;
+  - bindings are never changed; a show fed by `"all"` is noted (`fedByAll: true`);
+  - the show says so: `foundStream: { at, profile, name ("Relay · DPRTMNT"), matchedBy
+    ("profile", "nearest" or "chosen"), fedByAll?, goLive, plannedGoLive?, goLiveKept?,
+    undoUntil? }`, audited as `show.found-stream` and in the server log. A moved go-live is an
+    edit: the show's `rev` moves.
+
+  `POST /shows/:ref/found-stream/undo` until `undoUntil` (10 minutes) puts back the go-live it
+  had (and `plannedGoLive` as it was) and REC as it was (`recStartedAt`, `recResetAt`); a go-live
+  as planned that passed meanwhile on `auto` anchors REC as above. Audited as
+  `show.found-stream-undone`. REC started or reset by the operator since ends what can be undone
+  (`undoUntil` goes), and a `goLive` or `date` changed by an edit removes `foundStream` and
+  `plannedGoLive`. A show that both finds its stream and follows CTD Relay has REC started once,
+  by finding it.
 - A show is **live** while REC runs, for **12 hours** at most: a show "on air" longer than that
   was left so. What must not happen on air waits for a live show to end, such as an automatic
   template upgrade (04 §4.13), which reloads its pages.

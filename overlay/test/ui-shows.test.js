@@ -596,3 +596,20 @@ test('Details: "REC starts when CTD Relay goes live" is saved with the show, and
   await page.waitFor(`${box}?.checked === true`, 10000);
   assert.deepEqual(page.problems.filter((p) => !p.startsWith('network:')), []);
 });
+
+test('Details: "Find its stream" is on for a new show, saved off with the show', opts, async (t) => {
+  const platform = await start(t);
+  const call = await owner(platform);
+  const made = await call('POST', '/shows', { name: 'Night', overlays: [], date: '2026-12-05', timezone: ZONE, goLive: '21:30' });
+  const id = made.body.id;
+  const page = await openSignedIn(t, platform, `/shows/${id}?tab=details`);
+  const box = '[...document.querySelectorAll("[data-view] label.btn")].find((l) => l.textContent.includes("Find its stream: when CTD Relay goes live near the go-live, start this show"))?.querySelector("input")';
+  await page.waitFor(`${box} && ${box}.checked`, 10000);
+  assert.match(await page.eval('document.querySelector("[data-view]").innerText'), /the go-live moves to when the stream started, REC starts from 0:00 and the countdown ends/);
+  await page.eval(`${box}.click()`);
+  await click(page, '[data-view] button', 'Save details');
+  await page.waitFor('[...document.querySelectorAll(".toast span")].some((s) => s.textContent === "Saved the show\'s Find its stream setting.")', 10000);
+  assert.equal((await call('GET', `/shows/${id}`)).body.findsStream, false);
+  await page.waitFor(`${box}?.checked === false`, 10000);
+  assert.deepEqual(page.problems.filter((p) => !p.startsWith('network:')), []);
+});

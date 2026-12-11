@@ -1,6 +1,7 @@
 // What this machine can do (docs/TRANSCODING.md §4): the cached transcoding capability probe, for
 // every signed-in user (Settings → About / Transcoding), the admin's "check again", and the
 // server-wide transcoding switch (settings key 'transcode'). The probe itself starts in main.ts.
+// Also the Studio's state (CTD Overlay, run by Relay: studio/).
 
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
@@ -9,6 +10,7 @@ import { MAX_WORKERS_LIMIT } from '../../../../shared/transcode.js';
 import { transcodeCapabilitiesFor } from '../../media/transcode-capabilities.js';
 import { readTranscodeSettings, TRANSCODE_SETTINGS_KEY } from '../../media/transcode-settings.js';
 import type { AppServices } from '../../services.js';
+import { studioOf } from '../../studio/index.js';
 import { audit, requireAdmin, requireUser, type RouteOptions } from '../guards.js';
 import { installErrorHandler } from '../validation.js';
 
@@ -34,6 +36,14 @@ const systemRoutes: FastifyPluginAsync<RouteOptions> = async (app, { services })
     const caps = await transcodeCapabilitiesFor(services).start();
     audit(services, req, 'transcode.recheck', caps.state === 'ready' ? `working=${caps.encoders.filter((e) => e.ok).map((e) => e.encoder).join(',') || 'none'}` : caps.state);
     return reply.header('cache-control', 'no-store').send(caps);
+  });
+
+  // Relay Pro's Studio (CTD Overlay, run by Relay): starting | running | restarting | stopped |
+  // disabled, its pid, restarts and last exit (docs/relay-pro/STUDIO.md).
+  app.get('/api/system/studio', { preHandler: requireUser }, async (_req, reply) => {
+    const studio = studioOf(services);
+    const status = studio?.status() ?? { state: 'disabled', pid: null, port: null, restarts: 0, lastExit: null, problem: null, since: null };
+    return reply.header('cache-control', 'no-store').send(status);
   });
 
   app.get('/api/system/transcode', { preHandler: requireUser }, async (_req, reply) => {

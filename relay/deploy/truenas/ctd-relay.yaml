@@ -12,6 +12,8 @@
 #
 # Router: forward public TCP 443 -> NAS 30443 and public TCP 80 -> NAS 30080 (Let's Encrypt).
 #   Do NOT forward 1935, and never forward to the NAS's own 80/443 (that is the TrueNAS admin UI).
+#   Or forward nothing: remote access through a Cloudflare tunnel (Settings -> Remote access, or
+#   TUNNEL_TOKEN below; docs/relay-pro/REMOTE-ACCESS.md).
 
 services:
   ctd-relay:
@@ -46,6 +48,8 @@ services:
       # Optional, uncomment as needed (see docs/INSTALL-TRUENAS.md):
       # ACME_EMAIL: you@example.com
       # PUBLIC_HOST: stream.example.com
+      # Remote access without port forwarding (or paste the token in Settings -> Remote access):
+      # TUNNEL_TOKEN: eyJhIjoi...
     volumes:
       # Database, master.key (decrypts your stored keys/tokens), certificates. Back up this dataset.
       - type: bind

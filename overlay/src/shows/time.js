@@ -82,6 +82,12 @@ export function resolveTime(date, time, { timezone, dayBoundary = '12:00' }) {
   return { ...fromWall(timezone, wall), day: day.toISOString().slice(0, 10) };
 }
 
+// The wall clock of an instant in a zone: { date: "YYYY-MM-DD", time: "HH:MM" } (seconds dropped).
+export function wallClock(t, timezone) {
+  const d = new Date(Math.floor(t / 1000) * 1000 + offsetAt(timezone, t));
+  return { date: d.toISOString().slice(0, 10), time: hhmm(d.getUTCHours() * 60 + d.getUTCMinutes()) };
+}
+
 // A show's calendar day as it begins (its day boundary) and ends (the next day's boundary), as
 // instants: the window in which its times fall.
 export function showDay(date, { timezone, dayBoundary = '12:00' }) {

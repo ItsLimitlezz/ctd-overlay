@@ -30,7 +30,8 @@ import { fromRedirect, principalOf, samePrincipal } from './oauth.js';
 
 const HOOK_BYTES = 256 * 1024;
 
-export function connectorRoutes({ api, host, auth, hosts, log }) {
+// prefix(req): the path the admin UI is served under for this request ("" at /; http/base-path.js).
+export function connectorRoutes({ api, host, auth, hosts, log, prefix = () => '' }) {
   const tag = 'Connections';
   const r = (def) => api.route({ tag, ...def });
   const rev = (p) => host.rev(p.id);
@@ -91,7 +92,7 @@ export function connectorRoutes({ api, host, auth, hosts, log }) {
     const f = found.flow;
     if (f.connector !== params.connector) return page(res, 400, 'This sign-in link doesn\'t match', 'It was made for another service. Start again with Authorize on the Connections page.');
     const back = (status) => {
-      res.writeHead(303, { ...BASE_HEADERS, 'referrer-policy': 'no-referrer', location: `/#/connections/${encodeURIComponent(f.conn)}?authorize=${status}` });
+      res.writeHead(303, { ...BASE_HEADERS, 'referrer-policy': 'no-referrer', location: `${prefix(req)}/#/connections/${encodeURIComponent(f.conn)}?authorize=${status}` });
       res.end();
     };
     // Who is this browser? Only whoever started the sign-in may finish it here; anyone else is

@@ -16,6 +16,7 @@ Please **don't open a public issue**. Report it privately through GitHub: the re
 | 8890/udp → 8890 | LAN; forward only for a sender or player outside it | SRT ingest and SRT Pull links, the key in the `streamid` ([SRT.md](SRT.md)) |
 | 5000/udp → 5000 | Internet (forwarded) for bonded senders on cellular | SRTLA (`srtla_rec`): bonded SRT from BELABOX/Moblin, forwarded to the SRT listener on loopback; the same keys ([SRTLA.md](SRTLA.md)) |
 | MediaMTX API, auth hook, live preview HLS (9996) | Loopback inside the container | Internal only. The live preview reaches browsers and apps only through Relay's own HTTPS server (see [Live preview](#live-preview)) |
+| 8090 (`TUNNEL_PORT`), only while a tunnel token is set | Loopback inside the container; never mapped | Where `cloudflared` delivers the tunnel's requests. Everything on it counts as **internet** traffic (see [Remote access](#remote-access-cloudflare-tunnel)) |
 
 Public paths that work without logging in:
 
@@ -90,6 +91,17 @@ The feed previews (thumbnails and **Watch**, [PREVIEW.md](PREVIEW.md)) are behin
 - Players per feed are capped (`LIVE_PREVIEW_MAX_VIEWERS`, default 4), so a stolen login can't pull the feed many times over; a player holds its place from the moment it asks, so players opening at the same moment can't pass the cap together. The `live/{file}` requests of `/api/v1` have their own budget (1000 per 10 s per token) instead of the 600 a minute: they only reach files of a player the same token opened, so the larger budget buys nothing else. Each player costs upload bandwidth (the feed's bitrate), not CPU: nothing is transcoded.
 - The CSP adds `media-src 'self' blob:` (the player hands the `<video>` a Media Source `blob:` URL). Scripts stay same-origin; the player library is bundled, not loaded from a CDN.
 
+## Remote access (Cloudflare tunnel)
+
+Relay Pro can be reached from anywhere with nothing forwarded on the router ([REMOTE-ACCESS.md](../../docs/relay-pro/REMOTE-ACCESS.md)): Relay runs Cloudflare's `cloudflared`, which connects **out** to Cloudflare and brings requests for the tunnel's public hostname back to Relay.
+
+- **The token** (Settings → Remote access, or `TUNNEL_TOKEN`, which wins) lets whoever holds it run your tunnel, i.e. receive your visitors. It is stored encrypted (secret scope `tunnel`), write-only: no route returns it, it is never logged or audited (the audit log says it was set, replaced or removed). `cloudflared` gets it in its environment (`TUNNEL_TOKEN`), never on its command line, and gets only a few system variables of Relay's (not `MASTER_KEY`). Every line it prints is redacted (the token and the secret inside it) before it reaches Relay's log or the status.
+- **Tunnel traffic is internet traffic.** `cloudflared` runs inside the container and reaches Relay over loopback, so for tunnel requests a loopback address proves nothing (as with SRT). Relay gives it a listener of its own, `127.0.0.1:TUNNEL_PORT` (default 8090), and every request accepted there is treated as coming from the internet for every trust decision: never LAN, never loopback (`server/src/tunnel/trust.ts`: `peerKind`, `isLocalPeer`, `isLoopbackPeer`; any new loopback or LAN grant must use them, never the socket address alone). On that listener only, the client address is Cloudflare's `Cf-Connecting-Ip` (else the last `X-Forwarded-For` hop), so login lockouts, rate limits, pairing limits and the audit log see the real visitor; it is never a LAN, loopback or link-local address, nor one `LAN_HTTP_CIDRS` would call LAN (those become `0.0.0.0`).
+- **Cloudflare's headers elsewhere only lower trust.** Anyone on the LAN can send `Cf-Connecting-Ip` or `Cf-Ray`, so they are believed on the tunnel listener only. On any other port a request carrying them is never treated as LAN or loopback (the LAN plain-HTTP handoff refuses it too), and when one arrives from loopback, Settings → Remote access says the tunnel points at the wrong port: point every public hostname at `http://localhost:8090`.
+- **What it carries:** the web UI, the API and their WebSockets (the phone's OBS socket relay included), over HTTPS between the visitor and Cloudflare. Not RTMP or SRT: OBS and senders outside your network still need a VPN (e.g. Tailscale) or, for SRT/SRTLA only, a forward.
+- **Cloudflare sees the traffic**: it terminates HTTPS for the public hostname, so it can read requests (logins, tokens in headers) the way any HTTPS reverse proxy can. If that matters, use a VPN such as Tailscale instead, or add Cloudflare Access in front of the hostname (apps with bearer tokens then need an Access service token).
+- With `TLS_MODE=auto` and a token set, Relay asks Let's Encrypt for nothing (no port 80 or 443 to forward); it keeps its self-signed certificate for HTTPS on the LAN.
+
 ## SRT and SRTLA
 
 - The publish key rides in the SRT `streamid` (`publish:<path>:key=<k>`), exactly like RTMP's `?key=`, and every publish and read goes through Relay's auth hook ([SRT.md](SRT.md) → Security). There is no SRT passphrase: treat an SRT or SRTLA link like a password and rotate the key if it leaks.
@@ -128,7 +140,7 @@ So:
 - Use a **long, unique password** (a passphrase from a password manager) for every user, and turn on **2FA** for admins.
 - Give people who only run streams the **operator** role.
 - Keep the image **up to date**.
-- Forward only the web port (and port 80 for Let's Encrypt). Never forward 1935, and never expose the TrueNAS admin UI.
+- Forward only the web port (and port 80 for Let's Encrypt), or nothing at all with [remote access through a Cloudflare tunnel](#remote-access-cloudflare-tunnel). Never forward 1935, and never expose the TrueNAS admin UI.
 - **Extra feeds** (guest feeds; docs/GUEST-FEEDS.md, 0.2.90) need a remote guest to reach the RTMP port. Use a VPN into your network for that; never forward the RTMP port for guests either (it is shared with OBS's feeds). Each slot has its own random key (rotate or revoke it in the web UI; the guest is disconnected at once), keys are encrypted at rest and never logged, and nothing can read a guest feed over RTMP except Relay itself and, when an admin turns on its **Pull link**, a reader holding that link's own read key (docs/GUEST-FEEDS.md → Pull link).
 - **Extra feed routes** (docs/GUEST-FEEDS.md → Routing): admins only (`system:admin` in the API). A custom server must be `rtmp://`/`rtmps://`, never loopback, link-local, unspecified/multicast or this Relay's own RTMP port; LAN hosts are allowed unless the owner turns them off (`allowLan`). Their stream keys are encrypted (scope `guest-route:<id>`), write-only, never logged and scrubbed from error messages. A route into a profile republishes on loopback with a one-time in-memory key the auth hook accepts from loopback only; OBS's own key always takes the input back.
 - Protect backups of the data folder like passwords.

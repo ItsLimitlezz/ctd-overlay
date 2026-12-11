@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { API_SCOPES, DEFAULT_PROFILE_ID, type ApiScope } from '../../../shared/types.js';
 import { OBS_BODY_LIMIT, OBS_POSTS_PER_MINUTE, ObsEventsBody, obsStoreFor, parseObsEvents } from './obs.js';
 import { livePreviewOf, previewsOf, registerLiveRoutes } from './live.js';
+import { OBS_WEBHOOK_APP_ID } from './obs-webhook.js';
 import { connectOffersFor, DEVICE_NAME_MAX } from './connect.js';
 import { API_REVISION } from './openapi.js';
 import type { AppMessage } from '../events.js';
@@ -20,6 +21,8 @@ import { apiProfile, buildApiIngest } from './profiles.js';
 import { createUlidGenerator, parseUlid } from './ulid.js';
 import { showSummary } from './v1-show.js';
 import type { V1Context } from './v1.js';
+import { mediaHostname } from '../tunnel/public-url.js'; // Relay Pro §5: no RTMP/SRT host from the tunnel
+import { isTunnelRequest } from '../tunnel/trust.js'; // Relay Pro §5
 
 /** PUT /apps/{id}: 200 resources with URLs and meta fit easily. */
 export const APP_BODY_LIMIT = 256 * 1024;
@@ -162,6 +165,8 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
 
   /** The web UI address an app's approve link points at (pairing and scope upgrades alike). */
   const approveBase = (req: FastifyRequest): string => {
+    // Relay Pro §5: through the tunnel the socket is plain loopback HTTP; the app reached the public address.
+    if (isTunnelRequest(req.raw)) return services.publicBaseUrl().replace(/\/+$/, '');
     const secure = (req.raw.socket as { encrypted?: boolean } | undefined)?.encrypted === true;
     let lanHttpPort: number | null = null;
     try {
@@ -201,7 +206,7 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
     const id = pathProfile(req, reply);
     if (id === null) return reply;
     // Stream keys: never cached, never logged.
-    const ingest = await buildApiIngest(services, id, req.hostname);
+    const ingest = await buildApiIngest(services, id, mediaHostname(req, () => services.tls.status().publicIp ?? null));
     return reply.header('cache-control', 'no-store').send(ingest);
   });
 
@@ -286,6 +291,8 @@ export function registerHubRoutes(app: FastifyInstance, ctx: V1Context): void {
     if (id === null) return reply;
     // Apps that unregistered since are left out; `online` follows the hub's 90 s presence rule.
     const apps = obsStore.view(id).flatMap((a) => {
+      // Relay Pro §3: the OBS webhook isn't a registered app; what it said last stands (no presence).
+      if (a.appId === OBS_WEBHOOK_APP_ID) return [{ ...a, online: true, webhook: true }];
       const registered = services.apps.get(a.appId);
       return registered ? [{ ...a, online: registered.online }] : [];
     });

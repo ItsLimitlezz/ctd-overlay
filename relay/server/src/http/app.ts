@@ -13,6 +13,7 @@ import v1Routes, { API_PREFIX } from '../api/v1.js';
 import overlayModeration from '../chat/overlay-moderation.js';
 import { DriverError } from '../platforms/types.js';
 import type { AppServices, TlsMaterial } from '../services.js';
+import studioRoutes from '../studio/routes.js';
 import authPlugin from './auth-plugin.js';
 import { sendError, type RouteOptions } from './guards.js';
 import accountRoutes from './routes/accounts.js';
@@ -40,8 +41,12 @@ import settingsRoutes from './routes/settings.js';
 import setupRoutes from './routes/setup.js';
 import systemRoutes from './routes/system.js';
 import tokenRoutes from './routes/tokens.js';
+import obsWebhookRoutes from './routes/obs-webhooks.js'; // Relay Pro §3
 import userRoutes from './routes/users.js';
 import wsRoutes from './routes/ws.js';
+// Relay Pro §5: remote access through a Cloudflare tunnel (server/src/tunnel/).
+import remoteAccessRoutes from '../tunnel/routes.js';
+import { tunnelTrustPlugin } from '../tunnel/trust.js';
 
 /** Where the built web UI lives (vite build output). Missing in dev — the Vite dev server serves it. */
 function webDir(): string | null {
@@ -102,6 +107,9 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
 
   const opts: RouteOptions = { services };
+  // Relay Pro §5: requests from the tunnel listener are the internet (client IP = Cf-Connecting-Ip),
+  // before rate limits, the auth plugin and every route.
+  await app.register(tunnelTrustPlugin);
   // After helmet: LAN plain-HTTP requests (TlsManager.setLanHandler) drop the HTTPS-only headers.
   await app.register(lanHttpPlugin, opts);
   await app.register(authPlugin, opts);
@@ -128,11 +136,13 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   // Spotify now playing + chat song requests (Settings → Spotify).
   await app.register(musicRoutes, opts);
   await app.register(settingsRoutes, opts);
+  await app.register(remoteAccessRoutes, opts); // Relay Pro §5: Settings → Remote access
   await app.register(reportRoutes, opts);
   await app.register(systemRoutes, opts);
   await app.register(browserRoutes, opts);
   await app.register(wsRoutes, opts);
   await app.register(tokenRoutes, opts);
+  await app.register(obsWebhookRoutes, opts); // Relay Pro §3: Settings → OBS → OBS webhook
   await app.register(assetRoutes, opts);
   // The hub's admin side: pending app pairings + connected apps (Settings → API).
   await app.register(pairingRoutes, opts);
@@ -142,6 +152,8 @@ export async function buildApp(services: AppServices, tlsMaterial: TlsMaterial |
   // External API (bearer tokens, docs/API.md) + the OBS dock page that uses it.
   await app.register(v1Routes, { ...opts, prefix: API_PREFIX });
   await app.register(dockRoutes, opts);
+  // Relay Pro's Studio: CTD Overlay under /studio/, and its /o/, /sdk/, /media/ (studio/routes.ts).
+  await app.register(studioRoutes, opts);
 
   const dir = webDir();
   if (dir) {

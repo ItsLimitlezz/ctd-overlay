@@ -83,6 +83,8 @@ These drive the running platform (start it first):
         [--go-live HH:MM] [--lineup <file.json>]   (or --from <show.json>); times from
                                           midnight to noon are the night after its date
         [--rec-follows-relay on|off]      REC from 0:00 when its CTD Relay profile goes live
+        [--finds-stream on|off]           when CTD Relay goes live near its go-live, the show
+                                          starts (on for a new show)
   show edit <show> [any of the above]     change a show (a lineup edit shows at once)
   show delete <show>
   show take <show> <scene> [--transition fade|cut]   take a scene on every member
@@ -132,7 +134,7 @@ Options: --json (machine-readable output), and the server's own --data-dir, --co
 work too).`;
 
 const CONFIG_FLAGS = ['data-dir', 'config-dir', 'store', 'log-level', 'port'];
-const SHOW_FLAGS = ['from', 'overlays', 'date', 'timezone', 'go-live', 'day-boundary', 'lineup', 'rec-follows-relay', 'transition', 'args', 'at', 'scene', 'action', 'slot', 'play', 'cue', 'label', 'recipe', 'settings'];
+const SHOW_FLAGS = ['from', 'overlays', 'date', 'timezone', 'go-live', 'day-boundary', 'lineup', 'rec-follows-relay', 'finds-stream', 'transition', 'args', 'at', 'scene', 'action', 'slot', 'play', 'cue', 'label', 'recipe', 'settings'];
 const NOTE = 'Templates are code: they run in OBS and in the admin UI\'s previews, and see the data their manifest declares.';
 
 // fetch and lookup: test hooks for what template sources download with and resolve names with;
@@ -1098,6 +1100,10 @@ function showInput(opts) {
   if (opts['rec-follows-relay'] !== undefined) {
     if (!['on', 'off'].includes(opts['rec-follows-relay'])) throw new PlatformError('--rec-follows-relay is on or off.', 'usage', 64);
     input.recFollowsRelay = opts['rec-follows-relay'] === 'on';
+  }
+  if (opts['finds-stream'] !== undefined) {
+    if (!['on', 'off'].includes(opts['finds-stream'])) throw new PlatformError('--finds-stream is on or off.', 'usage', 64);
+    input.findsStream = opts['finds-stream'] === 'on';
   }
   return input;
 }

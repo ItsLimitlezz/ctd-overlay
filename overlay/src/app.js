@@ -13,10 +13,12 @@ import { createHasher } from './auth/passwords.js';
 import { authRoutes, createGuard } from './auth/routes.js';
 import { createBus } from './bus/index.js';
 import { createConnectorHost } from './connectors/host.js';
+import { createBuiltinRelay } from './connectors/builtin-relay.js';
 import { BUILTIN, createConnectorRegistry } from './connectors/registry.js';
 import { connectorRoutes } from './connectors/routes.js';
 import { createCrashLog } from './crashlog.js';
 import { createApi } from './http/api.js';
+import { forwardedFrom, prefixOf } from './http/base-path.js';
 import { close, createHttpServer, listen } from './http/server.js';
 import { systemRoutes } from './http/system.js';
 import { uiRoutes } from './http/ui.js';
@@ -35,6 +37,7 @@ import { createShows } from './shows/registry.js';
 import { createTimeline } from './shows/timeline.js';
 import { showRoutes } from './shows/routes.js';
 import { createRecFollow } from './shows/rec-follow.js';
+import { createFindStream } from './shows/find-stream.js';
 import { createStreams } from './streams.js';
 import { migrate } from './store/migrate.js';
 import { migrations } from './store/migrations.js';
@@ -218,6 +221,11 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   const api = createApi({ guard, hosts, store, log: log.child('api'), now: clock.now, ...(rateLimit ? { perMinute: rateLimit } : {}) });
   // Each show's and overlay's stream status (what feeds it, whether it is on air), worked out on read.
   const streams = createStreams({ bus, connections: connectors, store, obs: data.obs });
+  // Shows that find their stream: when a CTD Relay profile goes live, the show it belongs to starts
+  // (find-stream.js); then REC follows CTD Relay for the shows that ask (rec-follow.js), skipping
+  // those that look started. Looked at every 2 s once the platform listens (start(), below).
+  const recFollow = createRecFollow({ shows, streams, now: clock.now, log: log.child('shows'), timers: { setInterval: () => undefined, clearInterval: () => {} } });
+  const findStream = createFindStream({ shows, streams, now: clock.now, log: log.child('shows'), after: (acted) => recFollow.look({ skip: acted }) });
   const server = createHttpServer({
     log: log.child('http'),
     crash,
@@ -230,19 +238,20 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       ...mediaRoutes({ media }),
       // The API (03): every route on its conventions (http/api.js).
       ...authRoutes({ api, auth, audit }),
-      ...showRoutes({ api, shows, timeline, streams }),
+      ...showRoutes({ api, shows, timeline, streams, findStream }),
       ...simulateRoutes({ api, overlays, bus, log: log.child('simulate'), holdMs: simulateHoldMs }),
       ...alertRoutes({ api, alerts: data.alerts, overlays, shows }),
       // An overlay's URL is the public URL's, else the one the request came to (the guard checked
-      // it is one of the platform's own names).
-      ...overlayApiRoutes({ api, overlays, templates, shows, audit, connections: connectors, streams, obs: data.obs, base: (req) => config.publicUrl || `${req.client.https ? 'https' : 'http'}://${req.headers.host}` }),
+      // it is one of the platform's own names), or, through the proxy that serves the platform
+      // under SKP_BASE_PATH, the one the person reached that proxy at (it serves /o/ there too).
+      ...overlayApiRoutes({ api, overlays, templates, shows, audit, connections: connectors, streams, obs: data.obs, base: (req) => config.publicUrl || forwardedFrom(req, config.basePath)?.origin || `${req.client.https ? 'https' : 'http'}://${req.headers.host}` }),
       ...templateRoutes({ api, templates, overlays, sources, listing: createTemplateListing({ store, templates }), audit, config, fetch, lookup, github: github.auth }),
       // The GitHub token template installs use (Settings → Integrations → GitHub).
       ...githubRoutes({ api, github }),
       // A file is in use while an overlay, a lineup, a cue or a plan points to it (03 §3.4).
       ...mediaApiRoutes({ api, media, overlays, shows, timeline, audit, now: clock.now }),
       // Connections (06): their setup, sign-in, the OAuth callback and inbound webhooks.
-      ...connectorRoutes({ api, host: connectors, auth, hosts, log: log.child('connectors') }),
+      ...connectorRoutes({ api, host: connectors, auth, hosts, log: log.child('connectors'), prefix: (req) => prefixOf(req, config.basePath) }),
       ...systemRoutes({ api, bus, store, media, templates, overlays, shows, connectors, config, version: VERSION, heartbeatMs, now: clock.now, addresses: () => shared }),
       ...routes,
     ],
@@ -266,9 +275,9 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   const bound = address.address === '0.0.0.0' ? '127.0.0.1' : address.address === '::' ? '::1' : address.address;
   const host = bound.includes(':') ? `[${bound}]` : bound;
   const scheme = tls ? 'https' : 'http';
-  // REC follows CTD Relay: a show that asks for it starts REC from 0:00 when its profile goes live.
-  // Once listening: a platform that can't start leaves no timer on a closed store.
-  const recFollow = createRecFollow({ shows, streams, now: clock.now, log: log.child('shows') });
+  // Shows finding their stream, and REC following CTD Relay. Once listening: a platform that can't
+  // start leaves no timer on a closed store.
+  findStream.start();
   log.info('listening', { url: `${scheme}://${host}:${address.port}/`, exposure: config.exposure, ...(config.publicUrl ? { publicUrl: config.publicUrl } : {}), store: store.kind, schemaVersion: store.schemaVersion });
 
   // Whether phone video can be converted, in the log from the start (not only at the first upload).
@@ -288,7 +297,12 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   // with CTD Relay's hub (06 §6.11).
   shared = shareBase(config, { scheme, port: address.port });
   connectors.setShareBase(() => shared);
+  // Relay Pro §3: inside Relay Pro, the built-in CTD Relay connection (no pairing), made or brought
+  // up to date before the connections start (connectors/builtin-relay.js).
+  const builtinRelay = config.relayInternal ? createBuiltinRelay({ host: connectors, link: config.relayInternal, bus, log: log.child('connectors') }) : null;
+  if (builtinRelay) await builtinRelay.ensure().catch((err) => log.error('the built-in CTD Relay connection could not be made', { err: err.message }));
   connectors.start().catch((err) => log.error('connections could not start', { err }));
+  builtinRelay?.watch();
 
   let stopped = false;
   return {
@@ -307,6 +321,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
     github,
     alerts: data.alerts,
     recFollow,
+    findStream,
     crash,
     server,
     port: address.port,
@@ -316,12 +331,13 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
       stopped = true;
       await close(server);
       auth.stop();
-      recFollow.stop();
+      findStream.stop();
       // Nothing fires while the rest shuts down (a conversion can take seconds to stop).
       timeline.stop();
       shows.stop();
       // A template check in progress is abandoned before the store closes.
       await sources.stop();
+      builtinRelay?.stop();
       // Connections stop (their memory saved) before the bus and the store close.
       await connectors.stop();
       // Conversions are stopped, and what they leave is cleared before the store closes.

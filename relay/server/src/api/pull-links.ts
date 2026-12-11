@@ -15,6 +15,7 @@ import { guestFeedsOf } from './guest-feeds.js';
 import { params, sendProblem, type ProblemCode } from './http.js';
 import type { V1Context } from './v1.js';
 import { srtStatusOf } from '../media/srt-status.js';
+import { mediaHostname } from '../tunnel/public-url.js'; // Relay Pro §5: no RTMP/SRT host from the tunnel
 
 const bound = new WeakMap<object, PullLinks>();
 
@@ -48,7 +49,7 @@ export function pullTargetOf(services: object, req: FastifyRequest, profileId: s
 
 /** What OBS/VLC connect to: the ingest host setting, else the address the admin reached Relay at. */
 export function pullHost(services: AppServices, req: FastifyRequest): string {
-  return ingestHost(services.appSettings().ingestHost, req.hostname);
+  return ingestHost(services.appSettings().ingestHost, mediaHostname(req, () => services.tls.status().publicIp ?? null));
 }
 
 export function describeTarget(t: PullTarget): string {

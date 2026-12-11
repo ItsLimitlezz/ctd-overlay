@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # CTD Relay: one image with the web UI + API (Node), MediaMTX (RTMP ingest), FFmpeg (relay),
-# srtla_rec (bonded SRT ingest) and Playwright Chromium (browser-driven platforms). Requires BuildKit (default since Docker 23).
+# srtla_rec (bonded SRT ingest), cloudflared (remote access without port forwarding, Relay Pro §5) and
+# Playwright Chromium (browser-driven platforms). Requires BuildKit (default since Docker 23).
 #
 #   docker build -t ctd-relay .
 #   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/itslimitlezz/ctd-relay .
@@ -41,8 +42,8 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev --no-audit --no-fund
 
 # ---------------------------------------------------------------------------------------------------
-# 4. tools: pinned, checksum-verified MediaMTX + FFmpeg/ffprobe static builds for the TARGET
-#    architecture. The script only downloads and extracts (never runs them), so this stage runs on the
+# 4. tools: pinned, checksum-verified MediaMTX + FFmpeg/ffprobe static builds and cloudflared (with its
+#    Apache-2.0 LICENSE) for the TARGET architecture. The script only downloads and extracts (never runs them), so this stage runs on the
 #    build machine. TARGETARCH is set by BuildKit; fall back to the build machine's arch without it.
 # ---------------------------------------------------------------------------------------------------
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS tools
@@ -99,11 +100,12 @@ ENV NODE_ENV=production \
     MEDIAMTX_BIN=/opt/ctd/tools/mediamtx \
     FFMPEG_BIN=/opt/ctd/tools/ffmpeg \
     SRTLA_BIN=/opt/ctd/tools/srtla_rec \
+    CLOUDFLARED_BIN=/opt/ctd/tools/cloudflared \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     CTD_IN_CONTAINER=1 \
     NPM_CONFIG_UPDATE_NOTIFIER=false
 
-# tini: PID 1 that forwards signals and reaps FFmpeg/MediaMTX/srtla_rec/Chromium children.
+# tini: PID 1 that forwards signals and reaps FFmpeg/MediaMTX/srtla_rec/cloudflared/Chromium children.
 # Fonts: so pages in the browser login view render text and emoji.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini ca-certificates fonts-liberation fonts-noto-color-emoji \
@@ -130,6 +132,7 @@ RUN npx --no playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/* /root/.npm /root/.cache /tmp/*
 
 COPY --from=tools /opt/ctd/tools /opt/ctd/tools
+COPY --from=tools /opt/ctd/tools/cloudflared.LICENSE /usr/share/doc/cloudflared/LICENSE
 COPY --from=srtla /opt/srtla/srtla_rec /opt/ctd/tools/srtla_rec
 COPY --from=srtla /opt/srtla/LICENSE /opt/srtla/SOURCE /usr/share/doc/srtla/
 COPY --from=build /app/dist ./dist
@@ -148,6 +151,7 @@ USER 568:568
 # 8443 web UI (HTTPS unless TLS_MODE=off) · 8080 Let's Encrypt HTTP-01 + redirect · 1935 RTMP (LAN only)
 # · 8890/udp SRT (low-delay ingest + pull links, docs/SRT.md; SRT_PORT, 0 = off)
 # · 5000/udp SRTLA (bonded SRT from BELABOX/Moblin, docs/SRTLA.md; SRTLA_PORT, 0 = off; needs SRT on)
+# Not exposed: 8090 (TUNNEL_PORT) listens on 127.0.0.1 inside the container for cloudflared only.
 EXPOSE 8443 8080 1935 8890/udp 5000/udp
 VOLUME ["/data"]
 

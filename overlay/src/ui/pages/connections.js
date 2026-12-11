@@ -49,10 +49,14 @@ const statusOf = (health) => STATUS[health?.status] || [undefined, health?.statu
 const feedsOf = (caps = []) => caps.map((c) => FEEDS[c]).filter(Boolean);
 const platformName = (p) => PLATFORM[p] || p;
 // A connector's app icon, for the CTD family's own apps (decorative: the name is beside it).
-const APP_ICONS = { 'ctd-multistream': '/ui/relay.svg' };
+const APP_ICONS = { 'ctd-multistream': 'ui/relay.svg' };
 const appIcon = (id) => (APP_ICONS[id] ? h('img.app-icon', { src: APP_ICONS[id], alt: '', width: 28, height: 28 }) : null);
 const signsIn = (def) => Boolean(def && SIGN_IN.has(def.auth));
 const pairs = (def) => def?.auth === 'pairing';
+// Relay Pro §3: a connection built into Relay Pro (the built-in CTD Relay link): no delete, no
+// pairing, and its connection settings (address, token, certificate, profile) aren't shown.
+const BUILTIN_LOCKED = ['baseUrl', 'token', 'tlsFingerprint256', 'profile'];
+const unlocked = (schema) => (schema?.properties ? { ...schema, required: (schema.required || []).filter((k) => !BUILTIN_LOCKED.includes(k)), properties: Object.fromEntries(Object.entries(schema.properties).filter(([k]) => !BUILTIN_LOCKED.includes(k))) } : schema);
 // Connect, or Connect again once it has a token (a refused one, or another profile).
 const connectLabel = (c) => (c.secretFields?.length ? 'Connect again' : 'Connect');
 const needsConnect = (c) => !c.secretFields?.length || c.health?.status === 'needs-reauth';
@@ -226,7 +230,7 @@ export async function list(view, ctx) {
     const values = valueRows(c.state, c.stale);
     const buttons = [];
     if (canWrite && signsIn(def) && (!c.signedIn || c.health?.status === 'needs-reauth')) buttons.push(h('a.btn.primary', { href: `#/connections/${api.seg(c.id)}` }, c.signedIn ? 'Re-authorize' : 'Authorize'));
-    if (canWrite && pairs(def) && needsConnect(c)) buttons.push(h('a.btn.primary', { href: `#/connections/${api.seg(c.id)}` }, connectLabel(c)));
+    if (canWrite && pairs(def) && needsConnect(c) && !c.builtIn) buttons.push(h('a.btn.primary', { href: `#/connections/${api.seg(c.id)}` }, connectLabel(c)));
     if (canWrite) {
       const test = h('button.btn', { type: 'button', onclick: async () => { const out = await run(test, () => api.post(`/api/v1/connections/${api.seg(c.id)}/test`, {})); if (out) showTest(out, c.name); } }, 'Test');
       const toggle = h('button.btn', { type: 'button', onclick: () => setEnabled(toggle, c, !c.enabled, () => load()) }, c.enabled ? 'Turn off' : 'Turn on');
@@ -234,7 +238,7 @@ export async function list(view, ctx) {
     }
     buttons.push(menu('More', [
       { label: 'Open', onSelect: () => ctx.navigate(`/connections/${encodeURIComponent(c.id)}`) },
-      canWrite ? { label: 'Delete…', danger: true, onSelect: () => remove(c, () => load()) } : null,
+      canWrite && !c.builtIn ? { label: 'Delete…', danger: true, onSelect: () => remove(c, () => load()) } : null,
     ], { ariaLabel: `More for ${c.name}` }));
     return h('article.card', { dataset: { id: c.id } },
       h('div.card-head', h('h2.with-icon', appIcon(c.connector), h('a', { href: `#/connections/${api.seg(c.id)}` }, c.name))),
@@ -453,7 +457,7 @@ export async function detail(view, ctx) {
       crumbs,
       actions: canWrite ? [menu('More', [
         signsIn(def) && c.signedIn ? { label: 'Sign out…', onSelect: signOut } : null,
-        { label: 'Delete…', danger: true, onSelect: () => remove(c, () => ctx.navigate('/connections')) },
+        c.builtIn ? null : { label: 'Delete…', danger: true, onSelect: () => remove(c, () => ctx.navigate('/connections')) },
       ], { ariaLabel: `More for ${c.name}` })] : [],
     }));
   }
@@ -490,6 +494,14 @@ export async function detail(view, ctx) {
   function drawPairing() {
     const a = c.authorization;
     const parts = [h('h2', 'Connection')];
+    if (c.builtIn) {
+      const every = profilesOf(c);
+      parts.push(
+        h('p', ['Built into Relay Pro: linked to it by itself, no code to approve. Follows every profile', every.length ? [': ', h('strong', every.map((x) => x.name).join(', '))] : '', '.']),
+        h('p.small.muted', 'Its overlays, scenes and addresses are shared with CTD OBS through Relay. It can be turned off, but not deleted.'));
+      mount(signBox, parts);
+      return;
+    }
     if (a?.flow === 'pairing' && a.status === 'pending') {
       parts.push(
         h('p', `Approve this code in ${def.name} → Settings → API, and pick the profile this connection follows:`),
@@ -596,7 +608,7 @@ export async function detail(view, ctx) {
     shownRev = c.rev;
     shownChoices = JSON.stringify(c.info?.choices || null);
     const nameInput = h('input', { type: 'text', value: c.name, maxlength: '80', autocomplete: 'off' });
-    const schema = def ? withChoices(def.fields, c.info) : undefined;
+    const schema = def ? withChoices(c.builtIn ? unlocked(def.fields) : def.fields, c.info) : undefined;
     // A setting whose choices the connection offers none of now is kept as it is, not dropped.
     const hiddenValues = Object.fromEntries(Object.entries(c.config || {}).filter(([k]) => def?.fields?.properties?.[k] && !schema?.properties?.[k]));
     // The choice it follows when none is set (every profile), as the placeholder.

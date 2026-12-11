@@ -43,7 +43,13 @@ import { createSecretBox, loadMasterKey } from './security/secretbox.js';
 import { announceSetupCodeIfNeeded } from './security/setup-code.js';
 import type { AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
+import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
 import { createTlsManager } from './tls/tls-manager.js';
+import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
+// Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
+import { publicBaseUrlFn } from './tunnel/public-url.js';
+import { bindRemoteAccess, RemoteAccess, remoteAccessOf, TUNNEL_SECRET_SCOPE } from './tunnel/remote-access.js';
+import { DEFAULT_TUNNEL_PORT } from '../../shared/tunnel.js';
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   publicBaseUrl: '',
@@ -126,10 +132,6 @@ export function installProcessHandlers(
   };
 }
 
-function hostForUrl(host: string): string {
-  return host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
-}
-
 export async function createServices(config: AppConfig): Promise<AppServices> {
   fs.mkdirSync(config.dataDir, { recursive: true });
 
@@ -146,7 +148,17 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   const db = openDatabase(path.join(config.dataDir, 'app.db'));
   const repos = createRepos(db, secretBox);
 
-  const tls = createTlsManager({ config, log: log.child({ mod: 'tls' }), settings: repos.settings });
+  // Relay Pro §5: the tunnel token (TUNNEL_TOKEN, else Settings → Remote access, encrypted), its
+  // loopback listener and cloudflared. Nothing runs without a token.
+  const remoteAccess = new RemoteAccess({
+    log: log.child({ mod: 'tunnel' }),
+    secrets: repos.secrets.scoped(TUNNEL_SECRET_SCOPE),
+    envToken: config.tunnel?.token ?? null,
+    port: config.tunnel?.port ?? DEFAULT_TUNNEL_PORT,
+    bin: config.tunnel?.bin ?? 'cloudflared',
+  });
+  // TLS_MODE=auto asks Let's Encrypt for nothing while a tunnel token is set.
+  const tls = createTlsManager({ config, log: log.child({ mod: 'tls' }), settings: repos.settings }, { tunnelActive: () => remoteAccess.wantsTunnel() });
   // Guest feeds (docs/GUEST-FEEDS.md): remote guests publish to guest/<slot> on the same MediaMTX;
   // read back only as LL-HLS / thumbnails, never pushed. Own table track (guest_feeds_meta).
   const guests = new GuestFeeds({
@@ -230,14 +242,14 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
 
   const appSettings = (): AppSettings => ({ ...DEFAULT_APP_SETTINGS, ...repos.settings.get<Partial<AppSettings>>('app', {}) });
 
-  const publicBaseUrl = (): string => {
-    const override = appSettings().publicBaseUrl.trim();
-    if (override) return override.replace(/\/+$/, '');
-    if (config.tlsMode === 'off') return `http://localhost:${config.webPort}`;
-    const host = config.publicHost ?? tls.status().publicIp ?? config.publicIp ?? 'localhost';
-    const port = config.publicPort === 443 ? '' : `:${config.publicPort}`;
-    return `https://${hostForUrl(host)}${port}`;
-  };
+  // Every outside link (QR connect, OAuth redirects, overlay links, approve links): the "Public
+  // address" setting, else the tunnel's hostname (Relay Pro §5), else PUBLIC_HOST / the public IP.
+  const publicBaseUrl = publicBaseUrlFn({
+    setting: () => appSettings().publicBaseUrl,
+    tunnelHostname: () => remoteAccess.tunnelHostname(),
+    config,
+    publicIp: () => tls.status().publicIp,
+  });
 
   const services = {
     config,
@@ -260,6 +272,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   } as Omit<AppServices, 'orchestrators' | 'driverContext'> as AppServices;
 
   bindGuestFeeds(services, guests);
+  bindRemoteAccess(services, remoteAccess);
   bindGuestRoutes(services, guestRoutes);
   bindPullLinks(services, pull);
   liveCheck = (profileId) => {
@@ -295,6 +308,10 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   bindReportsDatabase(services, db);
   // The 7-day issue history (docs/API.md §17.7): its own table track too (db/issue-history-repo.ts).
   bindIssueHistoryDatabase(services, db);
+  // Relay Pro's Studio: CTD Overlay as a child process Relay supervises, served under /studio/
+  // (docs/relay-pro/STUDIO.md). Started in main() once Relay listens; never on the streaming path.
+  // More environment for the child (read at every start) is added with studio.addChildEnv().
+  bindStudio(services, createStudio({ config, log: log.child({ mod: 'studio' }) }));
   return services;
 }
 
@@ -336,6 +353,8 @@ export async function main(): Promise<void> {
   const reports = reportsFor(services);
   reports.start();
 
+  // Relay Pro §5: read the stored tunnel token first, so TLS_MODE=auto knows whether to skip Let's Encrypt.
+  await remoteAccessOf(services)?.load();
   const tlsMaterial = await services.tls.init();
   const app = await buildApp(services, tlsMaterial);
   await app.listen({ host: '0.0.0.0', port: config.webPort });
@@ -343,6 +362,17 @@ export async function main(): Promise<void> {
 
   // LAN clients get /api/v1, /dock and /overlay over plain HTTP on HTTP_PORT (TLS modes only).
   services.tls.setLanHandler?.(createLanHandler(app));
+  // Relay Pro §5: with a tunnel token, cloudflared delivers to 127.0.0.1:TUNNEL_PORT (all of it the internet).
+  await remoteAccessOf(services)?.start(createLanHandler(app));
+
+  // Relay Pro §3: the built-in Overlay's link (token file + loopback-only /api/v1; studio/internal-link.ts).
+  // Before the supervisor starts Overlay (it reads internalLinkEnv()). A failure never stops Relay.
+  const internalLink = await startInternalLink(services, app).catch((err: unknown) => {
+    log.error({ error: errorMessage(err) }, 'internal link for Relay Pro Studio could not start');
+    return null;
+  });
+  // The Studio child gets the link's address and token file at every start (none when it didn't start).
+  if (internalLink) studioOf(services)?.addChildEnv(() => ({ ...internalLinkEnv() }));
 
   await services.tls.start((material) => {
     if (tlsMaterial) {
@@ -352,6 +382,13 @@ export async function main(): Promise<void> {
   });
 
   announceSetupCodeIfNeeded(services.repos, log);
+
+  // The Studio (CTD Overlay) starts once Relay serves; it restarts by itself if it exits.
+  const studio = studioOf(services);
+  if (studio) {
+    log.info({ studio: describeStudio(studio) }, 'Studio (CTD Overlay)');
+    studio.start();
+  }
 
   let shuttingDown = false;
   const shutdown = async (signal: string) => {
@@ -363,6 +400,8 @@ export async function main(): Promise<void> {
       process.exit(1);
     }, SHUTDOWN_FORCE_EXIT_MS);
     force.unref();
+    // The Studio stops beside the rest (SIGTERM, SIGKILL after 10 s): it never holds up a stream's end.
+    const studioStopped = studio?.stop().catch((err: unknown) => log.warn({ err }, 'stopping the Studio failed'));
     try {
       // Save browser sessions up front (storage state only, contexts stay open for end()), so a
       // slow end() cannot cost the login. browser.shutdown() saves again and closes afterwards.
@@ -374,7 +413,10 @@ export async function main(): Promise<void> {
       await guestRoutesOf(services)?.stopAll();
       await services.browser.shutdown();
       await services.media.stop();
+      await remoteAccessOf(services)?.stop(); // Relay Pro §5
       await services.tls.stop();
+      await studioStopped;
+      await internalLink?.close(); // Relay Pro §3
       await app.close();
       music.close();
       reports.close();

@@ -104,6 +104,7 @@ Precedence: **command-line flags > environment variables > `config.json` > defau
 | `SKP_PUBLIC_URL` | — | External HTTPS origin; required in `public` mode |
 | `SKP_TLS_CERT` / `SKP_TLS_KEY` | — | Built-in TLS |
 | `SKP_TRUST_PROXY` | — | Address(es) of a trusted reverse proxy |
+| `SKP_BASE_PATH` | — | The path a trusted proxy serves the admin UI and API under, like `/studio` (Relay Pro). Only a request that proxy forwards with `X-Forwarded-Prefix` set to it is answered for that path; the port itself keeps serving at `/`. Needs `SKP_TRUST_PROXY` |
 | `SKP_MASTER_KEY` / `SKP_MASTER_KEY_FILE` | generated | 07 §7.7 |
 | `SKP_FFMPEG` | `ffmpeg` on PATH | Media transcoding |
 | `SKP_LOG_LEVEL` | `info` | `debug`·`info`·`warn`·`error` |

@@ -26,6 +26,11 @@
 // with a link to its Version tab: a show's overlays of one template upgraded together, before
 // going live; while the stream runs, after the show.
 //
+// A show that found its stream (CTD Relay went live near its go-live, 09 §9.1) says so on its card
+// and in its console, "Went live at 9:30 PM (planned 9:35 PM) — matched to Relay · DPRTMNT", with
+// Undo for 10 minutes; a stream as near to two shows is a notice above the cards, "Use this show"
+// for each (found-stream.js).
+//
 // Everything here is a command (no If-Match, README H16). The streams page polls every 3 s, and at
 // once when a connection's status changes; a show's console polls the show and its cues every 2 s,
 // and updates the page in place, so focus, scroll and loaded previews stay; countdowns tick every
@@ -33,6 +38,7 @@
 import * as api from '../api.js';
 import { badge, clock, confirm, countdown, empty, every, field, h, isPhone, menu, mount, notice, pageHead, preview, run, toast } from '../dom.js';
 import { byObsWords } from '../obs.js';
+import { foundKey, foundLine, matchesKey, matchesNotice } from '../found-stream.js';
 import { needsShow, showNotice, showWords, suggestedShow } from '../show-from-overlay.js';
 import { isRunning, streamStatus } from '../streams.js';
 import { firedText, MEDIA_ACTIONS, overlayPanel, quietLine, readDrawn, withoutMedia } from './live-overlay.js';
@@ -253,6 +259,9 @@ async function streams(view, ctx) {
   let lastOk = Date.now();
   let loaded = false;
   let known = { shows: [], overlays: [] }; // as last read: the show to suggest for an overlay in none
+  let matches = []; // streams as near to two shows (GET /stream-matches)
+  let matchKey = '';
+  const matchBox = h('div', { hidden: true });
   const grid = h('div.grid');
   const emptyBox = h('div', { hidden: true });
   const problemBox = h('div', { hidden: true });
@@ -280,15 +289,19 @@ async function streams(view, ctx) {
   // The installed templates, read once (again only if that failed): whose overlays are behind.
   let templates;
   async function read() {
-    const [shows, overlays, installed] = await Promise.all([canShows ? api.all('/api/v1/shows') : [], api.all('/api/v1/overlays'), templates || installedTemplates(ctx)]);
+    const [shows, overlays, installed, near] = await Promise.all([
+      canShows ? api.all('/api/v1/shows') : [], api.all('/api/v1/overlays'), templates || installedTemplates(ctx),
+      canShows ? api.all('/api/v1/stream-matches').catch(() => []) : [],
+    ]);
     templates = installed;
+    matches = near;
     const outside = overlays.filter((o) => o && typeof o.slug === 'string' && !o.show);
     const bySlug = new Map(overlays.filter((o) => o && typeof o.slug === 'string').map((o) => [o.slug, o]));
     await learnManifests(outside);
     known = { shows, overlays };
     const all = [
       ...shows.filter((s) => s && typeof s.id === 'string').map((s) => ({
-        key: `show:${s.id}`, show: true, name: s.name || 'Show', stream: s.stream, rec: instant(s.recStartedAt) !== undefined,
+        key: `show:${s.id}`, show: true, name: s.name || 'Show', stream: s.stream, rec: instant(s.recStartedAt) !== undefined, record: s,
         overlays: list(s.members).length, href: `#${liveHref({ show: s.id })}`,
         older: olderOf(list(s.members).map((slug) => bySlug.get(slug)).filter(Boolean), templates),
       })),
@@ -306,10 +319,11 @@ async function streams(view, ctx) {
     const c = { status: streamStatus({ compact: true }) };
     c.title = h('h2.truncate');
     c.meta = h('p.small.muted');
+    c.found = h('div.found-slot', { hidden: true });
     c.needs = h('div.needs-show-slot', { hidden: true });
     c.upgrade = h('div.upgrade-slot', { hidden: true });
     c.open = h('a.btn.primary', {}, 'Open');
-    c.el = h('article.card.stream-card', h('div.card-head', c.title), c.meta, c.status.el, c.needs, c.upgrade, h('div.open', c.open));
+    c.el = h('article.card.stream-card', h('div.card-head', c.title), c.meta, c.status.el, c.found, c.needs, c.upgrade, h('div.open', c.open));
     cards.set(key, c);
     return c;
   }
@@ -322,6 +336,22 @@ async function streams(view, ctx) {
     c.upgradeKey = key;
     c.upgrade.hidden = !key;
     mount(c.upgrade, key ? upgradeNote(s.older, { show: s.show, live, compact: true }) : null);
+  }
+  // A show that found its stream: the line, with Undo while it can be undone, drawn again only when
+  // it changes (Undo keeps its focus through the polls).
+  function drawFound(c, s) {
+    const key = s.show ? foundKey(s.record) : '';
+    if (key === c.foundKey) return;
+    c.foundKey = key;
+    c.found.hidden = !key;
+    mount(c.found, key ? foundLine(ctx, s.record, { onDone: () => refresh() }) : null);
+  }
+  function drawMatches() {
+    const key = matchesKey(matches);
+    if (key === matchKey) return;
+    matchKey = key;
+    matchBox.hidden = !matches.length;
+    mount(matchBox, matchesNotice(ctx, matches, { onDone: () => refresh() }));
   }
   // An overlay outside a show whose template reads one: the notice, drawn again only when it
   // changes (a button pressed keeps its focus through the polls).
@@ -344,6 +374,7 @@ async function streams(view, ctx) {
       c.open.setAttribute('href', s.href);
       c.open.setAttribute('aria-label', `Open ${s.name}`);
       c.status.update(s.stream, { rec: s.rec });
+      drawFound(c, s);
       drawNeeds(c, s);
       drawUpgrade(c, s);
       return c.el;
@@ -354,6 +385,7 @@ async function streams(view, ctx) {
       order = next;
       grid.append(...els);
     }
+    drawMatches();
     grid.hidden = !all.length;
     emptyBox.hidden = all.length > 0;
     intro.hidden = !all.length;
@@ -388,7 +420,7 @@ async function streams(view, ctx) {
     h('a.btn.primary', { href: '#/templates' }, 'Go to Templates'), h('a.btn', { href: '#/shows' }, 'Go to Shows'))));
   await refresh();
   if (!ctx.alive()) return () => { stopped = true; };
-  mount(view, pageHead('Live'), h('div.stack', problemBox, intro, grid, emptyBox));
+  mount(view, pageHead('Live'), h('div.stack', problemBox, matchBox, intro, grid, emptyBox));
 
   let soon;
   const stops = [every(STREAMS_POLL_MS, (() => { let first = true; return () => { if (first) { first = false; return undefined; } return refresh(); }; })())];
@@ -579,10 +611,13 @@ async function showConsole(view, ctx, first, shows, { switchTo, reopen, overlay:
   const stream = streamStatus();
   // Members on an older version of their template: a muted line, to upgrade them before going live.
   const upgradeBox = h('div.upgrade-slot', { hidden: true });
+  // It found its stream (CTD Relay went live near its go-live): said, with Undo for 10 minutes.
+  const foundBox = h('div.found-slot', { hidden: true });
   const statusCard = h('div.card',
     h('h2.sr-only', 'Show status'),
     h('div.stack',
       h('div.spread', h('div.row', recBadge, recTime, recOff, goLiveChip), h('div.row', recStart, recMenu)),
+      foundBox,
       autoNote,
       stream.el,
       upgradeBox));
@@ -1021,7 +1056,16 @@ async function showConsole(view, ctx, first, shows, { switchTo, reopen, overlay:
     const liveNoRec = !recOn && cat.sceneKey(show.scene) === 'auto' && since >= 0 && since < LIVE_MS;
     autoNote.hidden = !liveNoRec;
     set(autoNote, liveNoRec ? `On Auto past its go-live (${clock(show.goLiveAt, tz())}), the overlays show the show live, with no REC timecode. Start REC counts from now; taking Auto again counts from ${clock(show.goLiveAt, tz())}.` : '');
+    renderFound();
     renderUpgrade();
+  }
+  let foundAt;
+  function renderFound() {
+    const key = foundKey(show);
+    if (key === foundAt) return;
+    foundAt = key;
+    foundBox.hidden = !key;
+    mount(foundBox, key ? foundLine(ctx, show, { onDone: (out) => { if (out) applyShow(out); } }) : null);
   }
   // Drawn again only when it changes (a link keeps its focus through the polls).
   let upgradeKey;

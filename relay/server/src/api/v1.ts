@@ -35,6 +35,7 @@ import { registerOverlaySummaryRoutes } from './overlay-summary.js';
 import { registerPlatformRoutes } from './v1-platforms.js';
 import { registerReportApiRoutes } from './v1-reports.js';
 import { registerShowRoutes } from './v1-show.js';
+import { registerObsWebhookRoute } from './obs-webhook.js'; // Relay Pro §3
 
 export const API_PREFIX = '/api/v1';
 export const RATE_LIMIT_PER_MINUTE = 600;
@@ -540,6 +541,7 @@ const v1Plugin: FastifyPluginAsync<V1Options> = async (app, opts) => {
   registerPullLinkApiRoutes(app, ctx);
   registerPlatformRoutes(app, ctx);
   registerReportApiRoutes(app, ctx);
+  registerObsWebhookRoute(app, ctx); // Relay Pro §3: POST /hooks/obs/:secret (no token)
 };
 
 export default v1Plugin;

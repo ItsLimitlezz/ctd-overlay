@@ -7,7 +7,9 @@
 // already live when the platform starts, or when the setting is turned on, keeps the REC it has: a
 // restart in the middle of a stream never resets it. REC starts at the profile's own startedAt
 // when Relay gives one from the last few minutes (the stream really started then), else now.
-// Going offline leaves REC as it is (the next go-live resets it).
+// Going offline leaves REC as it is (the next go-live resets it). In the platform it looks right
+// after each look of find-stream.js (no timer of its own), so a show that both follows CTD Relay
+// and found its stream in that look has its REC started once.
 const RECENT_MS = 5 * 60 * 1000;
 
 export function createRecFollow({ shows, streams, now = Date.now, timers = { setInterval, clearInterval }, log, everyMs = 2000 }) {
@@ -19,7 +21,8 @@ export function createRecFollow({ shows, streams, now = Date.now, timers = { set
     return (status.profiles || []).find((p) => p.status === 'live');
   }
 
-  function look() {
+  // skip: shows that found their stream in the same look (find-stream.js), whose REC that started.
+  function look({ skip } = {}) {
     const seen = new Set();
     for (const show of shows.list()) {
       if (!show.recFollowsRelay) continue;
@@ -34,6 +37,7 @@ export function createRecFollow({ shows, streams, now = Date.now, timers = { set
       const before = was.get(show.id);
       was.set(show.id, Boolean(live));
       if (!live || before !== false) continue; // not live, already live, or the first look
+      if (skip?.has(show.id)) continue; // REC started once, by finding the stream
       const t = now();
       const started = Date.parse(live.startedAt || '');
       const at = Number.isFinite(started) && started <= t && t - started <= RECENT_MS ? started : t;

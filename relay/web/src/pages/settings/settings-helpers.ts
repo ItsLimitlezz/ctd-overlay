@@ -12,6 +12,7 @@ import type { Tone } from '../../components/utils';
 
 export const SETTINGS_TABS = [
   { id: 'general', label: 'General' },
+  { id: 'remote', label: 'Remote access' }, // Relay Pro §5
   { id: 'https', label: 'HTTPS' },
   { id: 'obs', label: 'OBS setup' },
   { id: 'apps', label: 'Developer apps' },

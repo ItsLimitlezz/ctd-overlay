@@ -30,7 +30,8 @@ services:
     # Time to end lives cleanly on every platform before Docker kills the container.
     stop_grace_period: 30s
     ports:
-      # Router: forward public TCP 443 and 80 to this host. Nothing else.
+      # Router: forward public TCP 443 and 80 to this host. Nothing else. With remote access through a
+      # Cloudflare tunnel (Settings > Remote access, docs/relay-pro/REMOTE-ACCESS.md) forward nothing at all.
       - "443:8443" # web UI (HTTPS)
       - "80:8080" # Let's Encrypt HTTP-01 challenges + redirect to HTTPS (needed for automatic certificates);
       #             LAN clients also get /api/v1, /dock and /overlay over plain HTTP here (see LAN_HTTP below)

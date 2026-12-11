@@ -5,6 +5,8 @@
 // delete). An overlay whose template reads a show (set times, the countdown, title cards) but that
 // is in none says so first, with "Make a show from this overlay" and "Add it to a show"
 // (show-from-overlay.js); quietly, when it reads only a show's times (a clock may have its own).
+// A TAKEOVER (its template reads who's on) has "Acts tonight" first: the night's acts and their
+// times, in its show, or in one made for it on saving (acts-tonight.js).
 // One in a show offers a saved change to the show's other overlays of its template, since
 // settings (the copy too) are each overlay's own. Leaving with a change not saved asks first.
 import * as api from '../api.js';
@@ -12,6 +14,7 @@ import { compareVersions } from '../versions.js';
 import { needsWords } from '../action-needs.js';
 import { ago, badge, confirm, copy, copyField, dialog, empty, field, h, isPhone, menu, mount, notice, pageHead, preview, prompt, run, settingsParam, tabs, toast } from '../dom.js';
 import { followObsCard } from '../obs.js';
+import { actsCard } from '../acts-tonight.js';
 import { needsShow, passedLine, readsLineup, sampleWords, showNotice, showParts, showWords, wantsShowTimes } from '../show-from-overlay.js';
 import { bindingName, connectionChip, fedByForm, fedByWords } from '../streams.js';
 
@@ -487,6 +490,8 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
     const passed = passedLine(ctx, myShow, { onMoved: () => reload() });
     if (passed) notices.push(passed);
   }
+  // A TAKEOVER's acts tonight (issue #34): typed here, in its show, or in one made for it on saving.
+  const acts = overlay.show && !myShow ? undefined : actsCard(ctx, { overlay, manifest, show: myShow, shows: data.shows, overlays: data.overlays, onSaved: () => reload() });
   if (overlay.show) {
     const parts = showParts(manifest).map((p) => p.text);
     const at = (tab) => `${showHref(data.showId || overlay.show)}?tab=${tab}`;
@@ -1101,9 +1106,10 @@ function renderOverlay(view, ctx, data, { state, flash, reload }) {
   // first (app.js), whichever tab is open: its settings, what feeds it, its role in OBS.
   cleanups.push(ctx.guardLeave(() => {
     const parts = [canWrite && settingsDirty ? 'its settings' : '', fedChanged() ? 'what feeds it' : '', roleChanged() ? 'its role in OBS' : ''].filter(Boolean);
-    return parts.length ? `Your changes to ${andList(parts)} are lost; the overlay stays as it was saved.` : '';
+    if (!parts.length) return acts?.unsaved() || '';
+    return `Your changes to ${andList(parts)} are lost; the overlay stays as it was saved.${acts?.unsaved() ? ` ${acts.unsaved()}` : ''}`;
   }));
 
-  mount(view, head, meta, showLine, notices, h('div.stack', previewCard, urlCard, tabList));
+  mount(view, head, meta, showLine, notices, h('div.stack', acts?.el, previewCard, urlCard, tabList));
   return () => { for (const fn of cleanups.splice(0)) { try { fn(); } catch { /* gone */ } } };
 }

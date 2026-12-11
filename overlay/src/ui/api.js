@@ -13,6 +13,14 @@ export class ApiProblem extends Error {
   }
 }
 
+// Where the platform is served: "" at /, or the path a proxy serves it under (Relay Pro: /studio).
+// The app is always loaded at that path's "/" (http/ui.js), so it is the page's own path up to its
+// last "/": nothing for the server to tell, and a misconfigured proxy can't send the UI elsewhere.
+export const basePathOf = (pathname) => String(pathname || '/').replace(/\/[^/]*$/, '');
+export const BASE = basePathOf(globalThis.location?.pathname);
+// url(path): a platform path ("/api/v1/…") as this page reaches it.
+export const url = (path) => (typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? BASE + path : path);
+
 let csrf;
 let userId; // whose session the token belongs to
 const listeners = new Set();
@@ -67,12 +75,12 @@ function noteServerDate(header, sentAt, receivedAt) {
 // Resolves with the parsed JSON (or undefined for an empty answer); rejects with ApiProblem.
 export async function request(method, path, opts = {}) {
   const { body, ifMatch, raw, contentType, query, signal } = opts;
-  let url = path;
+  let target = url(path);
   if (query) {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
     const s = qs.toString();
-    if (s) url += (url.includes('?') ? '&' : '?') + s;
+    if (s) target += (target.includes('?') ? '&' : '?') + s;
   }
   const headers = { accept: 'application/json, application/problem+json', ...(opts.headers || {}) };
   if (!SAFE.has(method) && csrf) headers['x-skp-csrf'] = csrf;
@@ -89,7 +97,7 @@ export async function request(method, path, opts = {}) {
   let res;
   const sentAt = Date.now();
   try {
-    res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store', signal });
+    res = await fetch(target, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store', signal });
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
     throw new ApiProblem(0, { title: 'Offline', detail: 'The platform could not be reached. Check the connection; this retries on its own where it can.' });
@@ -156,7 +164,7 @@ export const seg = (s) => encodeURIComponent(String(s));
 // by itself (EventSource does). Each frame is named by its event type, so `types` lists exact
 // types (["state.changed", "system.connection"]), no wildcards. Returns a stop function.
 export function events(types, onEvent, { onStatus } = {}) {
-  const url = `/api/v1/events?types=${encodeURIComponent(types.join(','))}`;
+  const address = url(`/api/v1/events?types=${encodeURIComponent(types.join(','))}`);
   let source;
   let stopped = false;
   let retry;
@@ -167,7 +175,7 @@ export function events(types, onEvent, { onStatus } = {}) {
   };
   const open = () => {
     if (stopped) return;
-    source = new EventSource(url, { withCredentials: true });
+    source = new EventSource(address, { withCredentials: true });
     source.onopen = () => onStatus?.('open');
     for (const type of types) source.addEventListener(type, deliver);
     source.onerror = () => {

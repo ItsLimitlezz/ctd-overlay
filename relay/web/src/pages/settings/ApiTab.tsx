@@ -661,6 +661,11 @@ function TokenRow({
         <div className="item-text">
           <div className="item-title">
             <span>{t.name}</span>
+            {t.builtIn ? (
+              <Badge tone="neutral" title="Relay Pro issues this token for its built-in overlays (Studio). It can't be revoked here.">
+                built in
+              </Badge>
+            ) : null}
             {orderedScopes(t.scopes).map((s) => (
               <Badge key={s} tone={SENSITIVE_SCOPES.includes(s) ? 'warn' : 'info'} title={API_SCOPE_INFO[s].help}>
                 {s}
@@ -681,9 +686,11 @@ function TokenRow({
         </div>
       </div>
       <div className="item-actions">
-        <ConfirmButton size="sm" variant="ghost" confirmLabel="Revoke? Apps lose access" onConfirm={() => onRevoke(t)}>
-          Revoke
-        </ConfirmButton>
+        {t.builtIn ? null : (
+          <ConfirmButton size="sm" variant="ghost" confirmLabel="Revoke? Apps lose access" onConfirm={() => onRevoke(t)}>
+            Revoke
+          </ConfirmButton>
+        )}
       </div>
     </li>
   );

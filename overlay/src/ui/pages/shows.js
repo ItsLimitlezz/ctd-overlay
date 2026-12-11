@@ -314,7 +314,7 @@ function lineupEditor({ rows, night, images, acts = [], disabled, onChange }) {
 }
 
 // The show's fields the Details tab edits, for comparing what changed.
-const detailsOf = (show) => JSON.stringify([show?.name, show?.date, show?.timezone, show?.goLive || null, Boolean(show?.recFollowsRelay), [...(show?.overlays || [])].sort()]);
+const detailsOf = (show) => JSON.stringify([show?.name, show?.date, show?.timezone, show?.goLive || null, Boolean(show?.recFollowsRelay), Boolean(show?.findsStream), [...(show?.overlays || [])].sort()]);
 
 // Everything the page lists, read defensively: a list that fails to load is an empty one.
 async function loadAll(path) {
@@ -718,6 +718,8 @@ export async function detail(view, ctx) {
     const goLive = timeInput({ value: v.goLive ?? (formShow.goLive || ''), disabled });
     // REC follows CTD Relay (09 §9.1): from 0:00 when the show's profile goes live.
     const recRelay = toggle('REC starts when CTD Relay goes live', v.recFollowsRelay ?? Boolean(formShow.recFollowsRelay), { disabled, onChange: () => { /* saved with the details */ } });
+    // Finds its stream (09 §9.1): CTD Relay going live near the go-live starts the show.
+    const finds = toggle('Find its stream: when CTD Relay goes live near the go-live, start this show', v.findsStream ?? Boolean(formShow.findsStream), { disabled, onChange: () => { /* saved with the details */ } });
     // The overlays: those that failed to load are the show's own, by name.
     const known = overlays.length ? overlays : (formShow.members || []).map((slug) => ({ slug, show: formShow.name }));
     const serverMembers = [...(formShow.overlays || []), ...(formShow.members || [])];
@@ -731,8 +733,8 @@ export async function detail(view, ctx) {
     goLive.addEventListener('input', () => dateEl.refresh());
     const save = h('button.btn.primary', { type: 'button' }, 'Save details');
     // What the form has, and what the show it was made from has: different is unsaved.
-    const values = () => ({ name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, recFollowsRelay: recRelay.input.checked, overlays: [...picker.values()].sort() });
-    const saved = JSON.stringify({ name: formShow.name, date: formShow.date, timezone: formShow.timezone, goLive: formShow.goLive || '', recFollowsRelay: Boolean(formShow.recFollowsRelay), overlays: [...initialMembers].sort() });
+    const values = () => ({ name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, recFollowsRelay: recRelay.input.checked, findsStream: finds.input.checked, overlays: [...picker.values()].sort() });
+    const saved = JSON.stringify({ name: formShow.name, date: formShow.date, timezone: formShow.timezone, goLive: formShow.goLive || '', recFollowsRelay: Boolean(formShow.recFollowsRelay), findsStream: Boolean(formShow.findsStream), overlays: [...initialMembers].sort() });
     unsaved = () => (!disabled && JSON.stringify(values()) !== saved ? 'Your changes to the details are lost; the show stays as it was saved.' : '');
     // The show moved to another night (or changed elsewhere): edits made on details that are as
     // they were, the date aside, stay (on the new date, unless it was changed here); otherwise
@@ -756,6 +758,7 @@ export async function detail(view, ctx) {
       if (zone.value.trim() !== formShow.timezone) patch.timezone = zone.value.trim();
       if ((goLive.value || null) !== (formShow.goLive || null)) patch.goLive = goLive.value || null;
       if (recRelay.input.checked !== Boolean(formShow.recFollowsRelay)) patch.recFollowsRelay = recRelay.input.checked;
+      if (finds.input.checked !== Boolean(formShow.findsStream)) patch.findsStream = finds.input.checked;
       const members = picker.values();
       if ([...members].sort().join('\n') !== [...initialMembers].sort().join('\n')) patch.overlays = members;
       if (!Object.keys(patch).length) {
@@ -776,11 +779,11 @@ export async function detail(view, ctx) {
         toast(same
           ? 'The show was edited since you opened it, but not these details. Your changes are still here: save again.'
           : 'These details changed since you opened them: this is the latest. Make your change again.', { kind: 'error', ms: 10000 });
-        drawDetails(panel, overlays, same ? { name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, recFollowsRelay: recRelay.input.checked, overlays: picker.values() } : undefined);
+        drawDetails(panel, overlays, same ? { name: name.value, date: date.value, timezone: zone.value, goLive: goLive.value, recFollowsRelay: recRelay.input.checked, findsStream: finds.input.checked, overlays: picker.values() } : undefined);
         return;
       }
       readAt = Date.now();
-      const words = { name: 'name', date: 'date', timezone: 'time zone', goLive: 'go-live time', recFollowsRelay: 'REC setting', overlays: 'overlays' };
+      const words = { name: 'name', date: 'date', timezone: 'time zone', goLive: 'go-live time', recFollowsRelay: 'REC setting', findsStream: 'Find its stream setting', overlays: 'overlays' };
       toast(`Saved the show's ${andList(Object.keys(patch).map((k) => words[k]))}.`);
       drawHead();
       // The details as saved, at once (nothing is left to lose by leaving); then with the overlays
@@ -821,6 +824,7 @@ export async function detail(view, ctx) {
         dateEl,
         field('Time zone', zone, { hint: 'Where the show happens. Every time of the show is in this zone, wherever your phone is.' }),
         goLiveField),
+      h('div.field', finds, h('span.hint', 'When a CTD Relay profile goes live within 90 minutes of the go-live (or the one profile this show is fed by goes live tonight), the go-live moves to when the stream started, REC starts from 0:00 and the countdown ends. The set times stay as typed. Live says so, with Undo for 10 minutes.')),
       h('div.field', recRelay, h('span.hint', 'REC goes back to 0:00 and starts the moment the show\'s CTD Relay profile goes live, with nobody pressing Start. A reset by hand still works. Set Fed by to this show\'s profile, so another stream going live doesn\'t restart it.')),
       early,
       picker.el,

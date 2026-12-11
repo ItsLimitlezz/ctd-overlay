@@ -5,8 +5,10 @@
 
 import type { CreateGuestFeedResponse, GuestFeed, GuestFeedList, GuestIngestInfo } from '@shared/guest-feeds';
 import type { IssueHistoryResponse, OpenIssuesResponse } from '@shared/issues';
+import type { ObsWebhookInfo, ObsWebhookList } from '@shared/obs-webhook'; // Relay Pro §3
 import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
+import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
 import type {
   ApiError,
   ApiTokensResponse,
@@ -346,6 +348,12 @@ export const api = {
   transcodeSettings: () => get<TranscodeSettingsResponse>('/api/system/transcode'),
   putTranscodeSettings: (body: Partial<TranscodeSettings>) => put<TranscodeSettingsResponse>('/api/system/transcode', body),
   putSettings: (body: Partial<AppSettings>) => put<SettingsResponse>('/api/settings', body),
+
+  // Relay Pro §5: Settings → Remote access (Cloudflare tunnel). The token is write-only.
+  remoteAccess: () => get<RemoteAccessResponse>('/api/remote-access'),
+  putRemoteAccess: (publicAddress: string) => put<RemoteAccessResponse>('/api/remote-access', { publicAddress }),
+  putTunnelToken: (token: string) => put<RemoteAccessResponse>('/api/remote-access/token', { token }),
+  deleteTunnelToken: () => del<RemoteAccessResponse>('/api/remote-access/token'),
   /** Settings → Advanced: the Instagram chat reader's selector pack (admin). */
   instagramChatPack: () => get<InstagramChatPackStatus>('/api/platforms/instagram/chat/selector-pack'),
   revertInstagramChatPack: () => del<InstagramChatPackStatus>('/api/platforms/instagram/chat/selector-pack'),
@@ -358,6 +366,10 @@ export const api = {
   createApiToken: (body: CreateApiTokenRequest) => post<CreateApiTokenResponse>('/api/tokens', body),
   /** Also removes the apps that token registered. */
   deleteApiToken: (id: string) => del<object>(`/api/tokens/${encodeURIComponent(id)}`),
+  // Relay Pro §3: the OBS webhook (Settings → OBS), one per profile
+  obsWebhooks: () => get<ObsWebhookList>('/api/obs-webhooks'),
+  createObsWebhook: (profileId: string) => post<ObsWebhookInfo>('/api/obs-webhooks', { profileId }),
+  revokeObsWebhook: (profileId: string) => del<object>(`/api/obs-webhooks/${encodeURIComponent(profileId)}`),
   createConnectOffer: (body: CreateConnectOfferRequest) => post<ConnectOfferResponse>('/api/connect-offers', body),
   connectOfferStatus: (id: string) => get<ConnectOfferStatus>(`/api/connect-offers/${encodeURIComponent(id)}`),
   cancelConnectOffer: (id: string) => del<object>(`/api/connect-offers/${encodeURIComponent(id)}`),

@@ -88,7 +88,7 @@ const ACTIONS = {
   'import.v0.overlay.create': 'Imported an overlay from v0', 'import.v0.overlay.update': 'Updated an overlay from v0',
   'import.v0.media.add': 'Imported v0\'s Line clip', 'import.v0.cues.build': 'Built a v0 show\'s cues', 'import.v0.cue.add': 'Imported a v0 cue',
   'import.v0.plan.add': 'Imported a v0 planned date', 'import.v0.connection.keep': 'Kept v0 credentials for a connection',
-  'show.first-scene': 'Put a show on Auto, its first scene', 'show.rec-relay': 'Started REC: CTD Relay went live', 'plan.apply': 'Used a planned date for a show',
+  'show.first-scene': 'Put a show on Auto, its first scene', 'show.rec-relay': 'Started REC: CTD Relay went live', 'show.found-stream': 'A show found its stream: CTD Relay went live near its go-live', 'show.found-stream-undone': 'Undid a show finding its stream', 'plan.apply': 'Used a planned date for a show',
   'cue.rearm-all': 'Re-armed a show\'s cues', 'cue.skip-passed': 'Skipped cues for acts already played',
 };
 const REASONS = { password: 'wrong password', code: 'wrong code' };
@@ -1286,7 +1286,7 @@ async function aboutTab(panel, ctx, life) {
         ? `ffmpeg${caps.ffmpegVersion ? ` ${caps.ffmpegVersion}` : ''}: phone videos are converted for OBS`
         : 'ffmpeg not found: phone videos are kept as uploaded, and OBS may not play them. Install ffmpeg, or set SKP_FFMPEG.'],
       ['Contents', [plural(counts.overlays ?? 0, 'overlay'), plural(counts.shows ?? 0, 'show'), plural(counts.templates ?? 0, 'template')].join(' · ')],
-      ['API', h('a', { href: '/api/v1/openapi.json', target: '_blank', rel: 'noopener' }, 'The API description (OpenAPI)')],
+      ['API', h('a', { href: api.url('/api/v1/openapi.json'), target: '_blank', rel: 'noopener' }, 'The API description (OpenAPI)')],
     ]));
   } else {
     platform = card('This platform', notice(infoR.reason?.message || 'It could not load.', 'danger'));

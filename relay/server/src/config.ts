@@ -10,6 +10,7 @@ import {
 import { DEFAULT_PULL_LINK_MAX_READERS } from '../../shared/pull-links.js';
 import { DEFAULT_SRT_PORT } from '../../shared/srt.js';
 import { DEFAULT_SRTLA_MAX_GROUPS, DEFAULT_SRTLA_PORT } from '../../shared/srtla.js';
+import { DEFAULT_TUNNEL_PORT } from '../../shared/tunnel.js';
 import type { TlsMode } from '../../shared/types.js';
 
 const bool = z
@@ -54,6 +55,13 @@ const EnvSchema = z.object({
   GUEST_FEED_MAX_KBPS: z.coerce.number().int().min(0).max(1_000_000).default(DEFAULT_GUEST_FEED_MAX_KBPS),
   /** Pull links (docs/GUEST-FEEDS.md → Pull link): OBS/VLC readers per feed at once. 0 = pull links off. */
   PULL_LINK_MAX_READERS: z.coerce.number().int().min(0).max(20).default(DEFAULT_PULL_LINK_MAX_READERS),
+  // Relay Pro §5, remote access without port forwarding (docs/relay-pro/REMOTE-ACCESS.md):
+  /** Cloudflare tunnel token; wins over the one saved in Settings → Remote access. */
+  TUNNEL_TOKEN: optionalString,
+  /** Loopback port cloudflared delivers the tunnel's requests to (the public hostname's service). */
+  TUNNEL_PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_TUNNEL_PORT),
+  /** cloudflared binary; default ./tools/cloudflared (Docker: /opt/ctd/tools/cloudflared). */
+  CLOUDFLARED_BIN: optionalString,
   /** Externally visible HTTPS port (what the router forwards), used to build public URLs. */
   PUBLIC_PORT: z.coerce.number().int().default(443),
   TLS_MODE: z.enum(['auto', 'letsencrypt', 'self-signed', 'manual', 'off']).default('auto'),
@@ -125,6 +133,8 @@ export interface AppConfig {
   /** Pull links: concurrent OBS/VLC readers per feed; 0 = off. Missing in test configs (= the default). */
   pullLinkMaxReaders?: number;
   publicPort: number;
+  /** Relay Pro §5: remote access through a Cloudflare tunnel. Missing in hand-built test configs (= no token, the defaults). */
+  tunnel?: { token: string | null; port: number; bin: string };
   tlsMode: TlsMode;
   publicIp: string | null;
   publicHost: string | null;
@@ -184,6 +194,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, version = '0.0.
     },
     pullLinkMaxReaders: e.PULL_LINK_MAX_READERS,
     publicPort: e.PUBLIC_PORT,
+    tunnel: { token: e.TUNNEL_TOKEN ?? null, port: e.TUNNEL_PORT, bin: toolPath(e.CLOUDFLARED_BIN, 'cloudflared') },
     tlsMode: e.TLS_MODE,
     publicIp: e.PUBLIC_IP ?? null,
     publicHost: e.PUBLIC_HOST ?? null,
