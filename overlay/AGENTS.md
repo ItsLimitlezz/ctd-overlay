@@ -14,7 +14,7 @@ Plain Node.js 24 server (no runtime npm dependencies, `node:sqlite`); runs on th
 | `scripts/` | `diag.js`, `takeover-demo.js`, `ui-smoke.js` |
 | `docs/standard/` | The `skp/1` standard (01-11, schemas) |
 | `docs/template-kit/` | Template authoring kit and guide |
-| `docs/` | `GUIDE.md`, `RUNNING.md`, `PLAN.md` (build plan), `template-releases.md`, `PLAN-relay-merge.md` (merging into CTD Relay: a plan, no code) |
+| `docs/` | `GUIDE.md`, `RUNNING.md`, `PLAN.md` (build plan), `template-releases.md`, `PLAN-relay-merge.md` (merging into CTD Relay: the reasoning; built as Relay Pro, the repository's `docs/PLAN.md`) |
 | `Dockerfile`, `deploy/truenas.yml` | Container image and TrueNAS YAML |
 
 ## Build & test

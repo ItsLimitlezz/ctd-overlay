@@ -45,7 +45,7 @@ async function start(t) {
   const download = async (url, init) => (String(url).startsWith('https://packages.example/')
     ? new Response(FETCHED, { status: 200, headers: { 'content-type': 'application/octet-stream', 'content-length': String(FETCHED.length) } })
     : gh.fetch(url, init));
-  const lookup = async () => [{ address: '140.82.112.6', family: 4 }];
+  const lookup = async () => [{ address: '203.0.113.6', family: 4 }];
   // A connector signing in by redirect, and its service: a token for any code, an account.
   const service = async (url, init = {}) => {
     const u = new URL(url);

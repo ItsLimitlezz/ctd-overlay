@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classifyIp, discoverPublicIp, isPublicIp, localIPv4Addresses, normalizeIp } from './public-ip.js';
 
 describe('classifyIp', () => {
+  // Public-IP classification needs routable public addresses: RFC 5737 ranges are 'reserved' here.
   it.each([
     ['93.184.216.34', 'public'],
     ['8.8.8.8', 'public'],
@@ -57,7 +58,7 @@ describe('discoverPublicIp', () => {
       seen.push(u);
       if (u === 'https://a.test') return new Response('oops', { status: 503 });
       if (u === 'https://b.test') return new Response('<html>not an ip</html>');
-      return new Response('93.184.216.34\n');
+      return new Response('93.184.216.34\n'); // routable on purpose: a reserved (RFC 5737) answer is refused
     }) as typeof fetch;
     await expect(discoverPublicIp({ fetchFn, sources })).resolves.toBe('93.184.216.34');
     expect(seen).toEqual(sources);
@@ -77,7 +78,7 @@ describe('discoverPublicIp', () => {
     let calls = 0;
     const fetchFn = (async () => {
       calls++;
-      return new Response('1.1.1.1');
+      return new Response('203.0.113.9');
     }) as typeof fetch;
     await expect(discoverPublicIp({ fetchFn, sources, signal: ac.signal })).resolves.toBeNull();
     expect(calls).toBe(0);

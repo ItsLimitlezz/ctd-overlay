@@ -15,7 +15,17 @@ import { PREVIEW_MAX_AGE_MS } from './previews.js';
 import { DEFAULT_LIVE_MAX_VIEWERS, VIEWER_IDLE_MS } from '../media/live-preview.js';
 import { CONNECT_OFFER_TTL_MS, DEVICE_NAME_MAX, MOBILE_SCOPES } from './connect.js';
 import { MAX_SOCKETS_PER_TOKEN, OBS_SUBPROTOCOL } from './obs-relay.js';
-import { OBS_UPLINK_SUBPROTOCOL, UPLINK_MAX_CHANNELS, UPLINK_MAX_FRAME_BYTES, UPLINK_PING_INTERVAL_MS, UPLINK_TIMEOUT_MS } from './obs-uplink.js';
+import {
+  OBS_UPLINK_SUBPROTOCOL,
+  UPLINK_IDLE_AFTER_MS,
+  UPLINK_IDLE_FRAME_BYTES,
+  UPLINK_MAX_CHANNELS,
+  UPLINK_MAX_CONTROL_BYTES,
+  UPLINK_MAX_FRAME_BYTES,
+  UPLINK_MAX_UPLINKS,
+  UPLINK_PING_INTERVAL_MS,
+  UPLINK_TIMEOUT_MS,
+} from './obs-uplink.js';
 import { platformPaths, platformSchemas } from './openapi-platforms.js';
 import { reportPaths, reportSchemas } from './openapi-reports.js';
 import { showPaths, showSchemas } from './openapi-show.js';
@@ -459,7 +469,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
           summary: 'OBS socket relay: obs-websocket 5 to OBS on the LAN, from anywhere (WebSocket, v1.6)',
           operationId: 'obsSocket',
           tags: ['status'],
-          description: `Needs \`obs:control\`. A WebSocket upgrade (subprotocol \`${OBS_SUBPROTOCOL}\`, \`Authorization: Bearer\`). Relay reaches OBS through the CTD OBS plugin's OBS uplink when one is connected (GET /apps/{appId}/obs/uplink, v1.21), else opens OBS's WebSocket with the OBS password saved in Settings → API; either way it passes obs-websocket 5 through unchanged; the Hello has no \`authentication\` (the token signed the phone in). At most ${MAX_SOCKETS_PER_TOKEN} sockets per token. Close codes: 4100 OBS not set up in Relay, 4101 OBS unreachable, 4102 OBS rejected Relay's OBS password, 4103 OBS went away, 4011 token revoked, 1001 Relay restarting; OBS's own 40xx codes pass through. The close reason is a sentence to show. See docs/API.md §12.`,
+          description: `Needs \`obs:control\`. A WebSocket upgrade (subprotocol \`${OBS_SUBPROTOCOL}\`, \`Authorization: Bearer\`). Relay reaches OBS through the CTD OBS plugin's OBS uplink when one is connected (GET /apps/{appId}/obs/uplink, v1.21: a phone limited to a profile uses that profile's plugin, else an every-profile one; an every-profile phone uses an every-profile plugin, else the default profile's; never a plugin limited to another profile), else opens OBS's WebSocket with the OBS password saved in Settings → API; either way it passes obs-websocket 5 through unchanged; the Hello has no \`authentication\` (the token signed the phone in). At most ${MAX_SOCKETS_PER_TOKEN} sockets per token. Close codes: 4100 OBS not set up in Relay, 4101 OBS unreachable, 4102 OBS rejected Relay's OBS password, 4103 OBS went away, 4011 token revoked, 1001 Relay restarting; OBS's own 40xx codes pass through. The close reason is a sentence to show. See docs/API.md §12.`,
           responses: {
             '101': { description: 'Switching protocols: obs-websocket 5 follows' },
             '403': problemResponse('The token lacks `obs:control` (`missing_scope`)'),
@@ -581,6 +591,8 @@ export function openApiDocument(version: string): Record<string, unknown> {
             '202': { description: 'Taken', content: json({ type: 'object', properties: { accepted: int, changed: int } }) },
             '400': problemResponse('Bad body (`invalid`)'),
             '404': problemResponse('Unknown or revoked secret (`not_found`)'),
+            '413': problemResponse(`Body over ${OBS_WEBHOOK_BODY_LIMIT / 1024} KB (\`invalid\`)`),
+            '414': { description: 'A secret longer than 100 characters, refused by the router whatever it is' },
             '429': { ...problemResponse('Over the limit (`rate_limited`)'), headers: { 'Retry-After': { schema: int, description: 'Seconds to wait' } } },
           },
         },
@@ -615,7 +627,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
           summary: 'OBS uplink: the CTD OBS plugin connects out and Relay reaches OBS through it (WebSocket, v1.21)',
           operationId: 'obsUplink',
           tags: ['apps'],
-          description: `Needs \`obs:write\`; only the token that registered \`appId\` (the CTD OBS plugin). A WebSocket upgrade with \`Authorization: Bearer\` and subprotocol \`${OBS_UPLINK_SUBPROTOCOL}\`. Every frame is text: \`<channel> <payload>\`. Channel 0 carries control JSON (\`hello\` first, then \`welcome\`, \`open\`, \`close\`, \`ping\`, \`pong\`); every other channel is one obs-websocket 5 session to OBS on 127.0.0.1, one message per frame, unchanged, except that the plugin answers OBS's authentication challenge in the Identify itself (OBS's password never leaves the OBS computer). At most ${UPLINK_MAX_CHANNELS} channels; frames from the plugin ≤ ${UPLINK_MAX_FRAME_BYTES / 1024 / 1024} MB. Relay pings every ${UPLINK_PING_INTERVAL_MS / 1000} s and drops an uplink silent for ${UPLINK_TIMEOUT_MS / 1000} s. One uplink per app id: a new one replaces the old (4300). Close codes: 4300 replaced, 4301 app removed or token revoked, 4302 framing error, 4303 too far behind, 1001 Relay restarting. Relay uses a connected uplink before dialling OBS. See docs/API.md §12.3.`,
+          description: `Needs \`obs:write\`; only the token that registered \`appId\` (the CTD OBS plugin). A WebSocket upgrade with \`Authorization: Bearer\` and subprotocol \`${OBS_UPLINK_SUBPROTOCOL}\`. Every frame is text: \`<channel> <payload>\`. Channel 0 carries control JSON (\`hello\` first, then \`welcome\`, \`open\`, \`close\`, \`ping\`, \`pong\`); every other channel is one obs-websocket 5 session to OBS on 127.0.0.1, one message per frame, unchanged, except that the plugin answers OBS's authentication challenge in the Identify itself (OBS's password never leaves the OBS computer). At most ${UPLINK_MAX_CHANNELS} channels; frames from the plugin ≤ ${UPLINK_MAX_FRAME_BYTES / 1024 / 1024} MB while a channel is open (and ${UPLINK_IDLE_AFTER_MS / 1000} s after the last one closed), else ≤ ${UPLINK_IDLE_FRAME_BYTES / 1024 / 1024} MB; a control message over ${UPLINK_MAX_CONTROL_BYTES / 1024} KB, or a frame for a channel Relay never opened, closes the uplink (4302). Relay pings every ${UPLINK_PING_INTERVAL_MS / 1000} s and drops an uplink silent for ${UPLINK_TIMEOUT_MS / 1000} s. One uplink per app id and one per token: a new one replaces the old (4300). At most ${UPLINK_MAX_UPLINKS} uplinks on the server: one more is refused with 429 (\`Retry-After\`), or closed with 4304 if it raced another; a plugin reconnecting for its own app id always has room. Close codes: 4300 replaced, 4301 app removed or token revoked, 4302 framing error, 4303 too far behind, 4304 server full, 1001 Relay restarting. Relay uses a connected uplink before dialling OBS. See docs/API.md §12.3.`,
           parameters: [appIdPath],
           responses: {
             '101': { description: `Switching protocols: the ${OBS_UPLINK_SUBPROTOCOL} framing follows` },
@@ -623,6 +635,11 @@ export function openApiDocument(version: string): Record<string, unknown> {
             '404': problemResponse('No app registered under this id (`not_found`): register it first'),
             '409': problemResponse('Registered by another token (`app_owned`)'),
             ...errors,
+            '403': problemResponse('Token lacks obs:write (`missing_scope`)'),
+            '429': {
+              ...problemResponse(`Over the token's request limit, or ${UPLINK_MAX_UPLINKS} uplinks are connected already (\`rate_limited\`)`),
+              headers: { 'Retry-After': { schema: int, description: 'Seconds to wait (30 when the server is full)' } },
+            },
           },
         },
       },
@@ -1189,6 +1206,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
                 properties: {
                   appId: str,
                   online: bool,
+                  webhook: { ...bool, description: 'v1.20: only on the OBS webhook (app id `obs-webhook`, §20.1), always `true` with `online: true`: it has no heartbeat, and what it said last stands' },
                   updatedAt: { ...num, description: 'Epoch ms of the latest event' },
                   feeds: {
                     type: 'array',
@@ -1280,7 +1298,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
         },
         SrtlaEndpoint: {
           type: 'object',
-          required: ['host', 'port', 'streamId', 'url'],
+          required: ['host', 'port', 'streamId', 'url', 'passphrase'],
           description: 'v1.19: where a bonded SRTLA sender publishes (docs/SRTLA.md). streamId and url hold the publish key; v1.22: url and passphrase hold the SRT passphrase while SRT encryption is on.',
           properties: {
             host: { type: 'string', description: 'BELABOX: SRTLA address' },
@@ -1307,7 +1325,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
         },
         SrtStatus: {
           type: 'object',
-          required: ['enabled', 'port', 'latencyMs', 'lanLatencyMs', 'reason'],
+          required: ['enabled', 'port', 'latencyMs', 'lanLatencyMs', 'reason', 'encrypted'],
           description: 'v1.18: whether SRT works on this server (docs/SRT.md). Never contains a key.',
           properties: {
             enabled: { type: 'boolean' },

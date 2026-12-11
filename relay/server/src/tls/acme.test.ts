@@ -20,7 +20,7 @@ import {
 import { createHttpListener, type HttpListener } from './http-listener.js';
 
 const log = pino({ level: 'silent' });
-const IP = '93.184.216.34';
+const IP = '203.0.113.34';
 
 function ecKeyPair() {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -123,7 +123,7 @@ describe('buildCsr', () => {
   it('encodes an IP identifier as an iPAddress SAN (tag [7]), not a dNSName', async () => {
     const { privateKey } = ecKeyPair();
     const der = csrDer(await buildCsr({ type: 'ip', value: IP }, privateKey));
-    expect(der.includes(Buffer.from([0x87, 4, 93, 184, 216, 34]))).toBe(true);
+    expect(der.includes(Buffer.from([0x87, 4, 203, 0, 113, 34]))).toBe(true);
     expect(der.includes(Buffer.from(IP))).toBe(false); // no textual dNSName / CN
   });
 
@@ -179,7 +179,7 @@ describe('issueCertificate', () => {
     expect(api.orders).toEqual([{ identifiers: [{ type: 'ip', value: IP }], profile: 'shortlived' }]);
     expect(api.validatedBodies).toEqual(['tok_http-01.thumbprint']);
     expect(challenges.size).toBe(0); // cleaned up after validation
-    expect(csrDer(api.csrs[0]!).includes(Buffer.from([0x87, 4, 93, 184, 216, 34]))).toBe(true);
+    expect(csrDer(api.csrs[0]!).includes(Buffer.from([0x87, 4, 203, 0, 113, 34]))).toBe(true);
     expect(material.key).toBe(keys.privateKey);
     expect(material.cert.match(/BEGIN CERTIFICATE/g)).toHaveLength(2); // full chain kept
   });

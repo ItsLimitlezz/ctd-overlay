@@ -1,5 +1,5 @@
-// Settings → Remote access (Relay Pro §5): reach Relay from anywhere through a Cloudflare tunnel that
-// Relay opens itself, with nothing forwarded on the router. The tunnel token is write-only.
+// Settings → Remote access (Relay Pro §5): the optional Cloudflare tunnel that Relay opens itself, an
+// alternative to forwarding 443/80 to Relay's own HTTPS. Off unless a token is set; write-only.
 
 import { useEffect, useState, type FormEvent } from 'react';
 import type { RemoteAccessResponse } from '@shared/tunnel';
@@ -65,12 +65,13 @@ export function RemoteAccessTab() {
 export function RemoteAccessView({ data, onSaved }: { data: RemoteAccessResponse; onSaved: (res: RemoteAccessResponse) => void }) {
   return (
     <>
-      <Card title="Remote access" subtitle="Reach Relay Pro from anywhere without opening ports on your router.">
+      <Card title="Remote access" subtitle="Optional: reach Relay Pro through a Cloudflare tunnel instead of forwarding ports 443 and 80.">
         <div className="stack">
           <p>
-            Relay connects out to Cloudflare, and Cloudflare brings you back to it: the web UI, CTD Live on your phone and CTD OBS away
-            from home all use one <code>https://</code> address. Nothing is forwarded on your router, and you don't need your own
-            certificate for it.
+            The usual way in from outside is to forward TCP 443 and 80 to Relay, which gets its own Let's Encrypt certificate
+            (Settings → HTTPS). A tunnel is the alternative, for example behind CGNAT: Relay connects out to Cloudflare, and Cloudflare
+            brings you back to it, so the web UI, CTD Live on your phone and CTD OBS away from home use your tunnel's{' '}
+            <code>https://</code> address. It needs a domain on Cloudflare. Off until you paste a token.
           </p>
           <TunnelStatusView data={data} />
           <TokenForm data={data} onSaved={onSaved} />
@@ -121,8 +122,9 @@ function TunnelStatusView({ data }: { data: RemoteAccessResponse }) {
       {s.message && s.state !== 'off' && <div className={`alert ${s.state === 'error' ? 'alert-danger' : 'alert-warn'}`}>{s.message}</div>}
       {data.letsEncryptSkipped && (
         <p className="field-help">
-          While a tunnel token is set, Relay doesn't ask Let's Encrypt for a certificate (<code>TLS_MODE=auto</code>), so ports 80 and 443
-          don't need to be forwarded. On your network Relay keeps its own certificate (Settings → HTTPS).
+          While a tunnel token is set, Relay doesn't ask Let's Encrypt for a certificate (<code>TLS_MODE=auto</code>): once its current one
+          runs out, its own HTTPS port serves its self-signed certificate, on your network and on a forwarded 443 alike. Use the tunnel
+          or the 443/80 forward, not both (Settings → HTTPS).
         </p>
       )}
     </div>
@@ -318,7 +320,8 @@ function Checklist({ data }: { data: RemoteAccessResponse }) {
           and URL <span className="mono">{origin.replace(/^http:\/\//, '')}</span>.
         </li>
         <li>
-          Remove the router's port forwards for 443 and 80 if you had them. <strong>Never forward 1935.</strong>
+          The tunnel replaces the 443 and 80 forwards: with a token set Relay stops renewing its Let's Encrypt certificate, so remove
+          them. <strong>Never forward 1935.</strong>
         </li>
         <li>
           Video from OBS outside your network can't use the tunnel: forward only UDP 8890 (SRT), and UDP 5000 for SRTLA, with SRT encryption on

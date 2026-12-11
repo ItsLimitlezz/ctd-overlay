@@ -267,9 +267,11 @@ The show's graphics can switch when OBS does: OBS on **BRB** puts the overlays o
   with OBS. **More → Make a new key** on an overlay's page replaces it; OBS then needs the new link.
 - **Tokens are stored encrypted:** Relay and GitHub tokens are encrypted on the server and never
   shown again after saving.
-- **Port forward:** a router port forward without HTTPS sends your password over the internet
-  unencrypted. Turn on **two-factor**. Using a Cloudflare tunnel with `SKP_EXPOSURE=public` is the
-  safer way to reach it from outside.
+- **From outside your network:** in Relay Pro, Relay is the way in: open the Studio at Relay's own
+  HTTPS address (`https://relay.example.com/studio/`, the router's 443 and 80 forwarded to Relay,
+  or Relay's optional Cloudflare tunnel), never Overlay's port 4848, which stays on the LAN.
+  Standalone CTD Overlay: HTTPS through a reverse proxy (`SKP_EXPOSURE=public`); a plain port
+  forward sends your password over the internet unencrypted. Either way, turn on **two-factor**.
 
 ## 10. When something's wrong
 

@@ -279,8 +279,8 @@ says it has no stream clock.
 
 ## Templates from a private GitHub repository
 
-A template shipped as a release of a private repository (say `ItsLimitlezz/miamiorbust-live`,
-release `overlay-v1.0.0` with `miami-or-bust-1.0.0.zip` attached) installs and updates from the
+A template shipped as a release of a private repository (say `example-org/show-graphics`,
+release `overlay-v1.0.0` with `show-graphics-1.0.0.zip` attached) installs and updates from the
 admin pages, with nothing to set on the server:
 
 1. **Make a token** on GitHub: **Settings → Developer settings → Personal access tokens →
@@ -291,11 +291,11 @@ admin pages, with nothing to set on the server:
 2. In CTD Overlay, as the owner: **Settings → Integrations → GitHub**, paste it in **GitHub
    token**, **Save**. The card then says **Connected as @you**; the token is never shown again.
    **Replace token** and **More → Disconnect** are there too.
-3. **Templates → Install template → From GitHub or a link**: type `ItsLimitlezz/miamiorbust-live`,
-   press **Test**. It says **Can read ItsLimitlezz/miamiorbust-live (private) as @you** and lists
+3. **Templates → Install template → From GitHub or a link**: type `example-org/show-graphics`,
+   press **Test**. It says **Can read example-org/show-graphics (private) as @you** and lists
    the releases; pick `overlay-v1.0.0` (its `.zip` is chosen when it is the only one), tick
    **Install its new releases by themselves** to keep it updated, and **Install**.
-4. Following it, a new release (`overlay-v1.1.0` with `miami-or-bust-1.1.0.zip`) installs by itself
+4. Following it, a new release (`overlay-v1.1.0` with `show-graphics-1.1.0.zip`) installs by itself
    within the hour (or **Automatic updates → Check now**). Only releases whose tag starts like the
    installed one (`overlay-v`) are taken, and the file named like the installed one.
 
@@ -475,7 +475,7 @@ The **Alerts** card on **Live** shows what is on screen and what is waiting:
 
 | What you see | What to do |
 |---|---|
-| A page says "This platform serves its local network only" | The device isn't on the LAN (a phone on mobile data, a VPN). Join the LAN or use Tailscale. For a router port forward, set `SKP_ALLOW_PLAIN_INTERNET: "true"` and add the public address with its port to `SKP_HOSTS` (e.g. `192.168.1.50:4850,203.0.113.10:4850`, with your router's public address in place of `203.0.113.10`). It's plain HTTP, so turn on two-factor; HTTPS through a tunnel (`SKP_EXPOSURE=public`) is the safer way. |
+| A page says "This platform serves its local network only" | The device isn't on the LAN (a phone on mobile data, say). **Inside Relay Pro**, reach the Studio from outside through Relay, not Overlay's own port: `https://relay.example.com/studio/`, Relay's own HTTPS on the router's forwarded 443 (or Relay's optional Cloudflare tunnel); Relay signs you in and serves `/o/` there too. **Standalone CTD Overlay**: put it behind a reverse proxy that serves HTTPS (`SKP_EXPOSURE=public`, [OBS outside your network](#obs-outside-your-network-the-public-address)). A plain-HTTP port forward (`SKP_ALLOW_PLAIN_INTERNET: "true"`, the public address with its port in `SKP_HOSTS`) sends passwords unencrypted: avoid it. |
 | Signing in fails with "This can only be requested from the platform's own pages… at the platform's own address" | The address in the browser isn't one the platform knows (common in a container). Add it, with its port if that isn't 4848, to `SKP_HOSTS` and restart. |
 | The connection says the token was refused | Press **Connect again** on the connection's page and approve the code in CTD Relay (or paste a new token). |
 | "Another CTD Relay token already registered the app…" | An older connection (or token) registered it. In CTD Relay → Settings → API, delete that old **CTD Overlay** app; it registers again within 30 s. |

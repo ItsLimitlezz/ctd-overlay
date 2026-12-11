@@ -15,7 +15,7 @@ import { startFakeGithub } from './fixtures/fake-github.mjs';
 import { auditOf, defer, DIAG_DIR, memoryLogger, packTemplate, signedIn, tempDir } from './helpers.js';
 
 const PASSWORD = 'correct horse battery staple';
-const REPO = 'ItsLimitlezz/miamiorbust-live';
+const REPO = 'example-org/show-graphics';
 const ID = 'com.itslimitlezz.miami-or-bust';
 // Tokens shaped like GitHub's: a fine-grained one for the repository, a classic one for others.
 const GOOD = 'github_pat_11AAAAAAA0123456789_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ';
@@ -218,7 +218,7 @@ test('when GitHub says no, it is said plainly: not connected, connected without 
 
   const none = await install(`${REPO}@overlay-v1.0.0`);
   assert.deepEqual([none.status, none.body.type, none.body.fix], [422, 'https://skp.dev/errors/no-access', 'connect-github']);
-  assert.match(none.body.detail, /^This repository is private or the GitHub token can't read it\. Without a token only public repositories can be read, and ItsLimitlezz\/miamiorbust-live isn't one/);
+  assert.match(none.body.detail, /^This repository is private or the GitHub token can't read it\. Without a token only public repositories can be read, and example-org\/show-graphics isn't one/);
   assert.doesNotMatch(none.body.detail, /set SKP_GITHUB_TOKEN/);
   const test0 = await call('GET', `/integrations/github/repos/${REPO}/releases`);
   assert.deepEqual([test0.status, test0.body.fix], [422, 'connect-github']);
@@ -226,7 +226,7 @@ test('when GitHub says no, it is said plainly: not connected, connected without 
   await call('PUT', '/integrations/github/token', { token: OTHER });
   const noAccess = await install(`${REPO}@overlay-v1.0.0`);
   assert.deepEqual([noAccess.status, noAccess.body.fix], [422, 'connect-github']);
-  assert.match(noAccess.body.detail, /The token for @someone can't read ItsLimitlezz\/miamiorbust-live: give it access to this repository/);
+  assert.match(noAccess.body.detail, /The token for @someone can't read example-org\/show-graphics: give it access to this repository/);
   const listed = await call('GET', `/integrations/github/repos/${REPO}/releases`);
   assert.match(listed.body.detail, /The token for @someone can't read/);
   // The saved token's classic scopes are kept, to show.
@@ -249,7 +249,7 @@ test('when GitHub says no, it is said plainly: not connected, connected without 
   envGh.token(ENV, { login: 'server-env', repos: [] });
   const withEnv = await start(t, { env: { SKP_GITHUB_TOKEN: ENV }, gh: envGh });
   const envNo = await withEnv.call('POST', '/templates', { url: REPO });
-  assert.match(envNo.body.detail, /The token in the server's environment \(SKP_GITHUB_TOKEN\) can't read ItsLimitlezz\/miamiorbust-live/);
+  assert.match(envNo.body.detail, /The token in the server's environment \(SKP_GITHUB_TOKEN\) can't read example-org\/show-graphics/);
   assert.equal((await withEnv.call('GET', '/integrations/github')).body.using, 'env');
 });
 

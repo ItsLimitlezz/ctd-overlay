@@ -91,7 +91,7 @@ test('in public mode every overlay needs its key: one marked "no key required" i
   const key = lan.platform.overlays.key('main');
   await lan.platform.stop();
   const pub = await start(t, { dataRoot: lan.dataRoot, env: { SKP_EXPOSURE: 'public', SKP_HOST: '127.0.0.1', SKP_TRUST_PROXY: '127.0.0.1', SKP_PUBLIC_URL: 'https://overlays.example.com' } });
-  const outside = { 'x-forwarded-for': '8.8.8.8', 'x-forwarded-proto': 'https', host: 'overlays.example.com' };
+  const outside = { 'x-forwarded-for': '203.0.113.8', 'x-forwarded-proto': 'https', host: 'overlays.example.com' };
   const snapshot = (k) => fetch(`${pub.platform.url}/o/main/snapshot${k ? `?key=${k}` : ''}`, { headers: outside }).then((r) => r.status);
   assert.equal(await snapshot(), 401, 'from the internet, without the key');
   assert.equal(await snapshot(key), 200);

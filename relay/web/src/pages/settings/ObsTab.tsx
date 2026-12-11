@@ -211,7 +211,7 @@ export function IngestCard({ info, profile, profileCount, rotating, onRotate }: 
         <div className="alert alert-warn">
           <strong>Never port-forward 1935.</strong> RTMP from OBS is for your local network only. OBS somewhere else sends over SRT:
           forward UDP {info.srt?.port ?? 8890} (and UDP {info.srtlaStatus?.port ?? 5000} for SRTLA) only, with SRT encryption on. The web UI
-          and the apps go through Remote access (Cloudflare tunnel).
+          and the apps use Relay's HTTPS (TCP 443 and 80 forwarded), or the optional tunnel in Settings → Remote access.
         </div>
       </div>
     </Card>

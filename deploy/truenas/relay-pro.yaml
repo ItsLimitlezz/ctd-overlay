@@ -14,10 +14,13 @@
 # The host ports are the old apps' (30443, 30080, 1935, 8890/udp, 5000/udp and 4848), so CTD OBS, the
 # phone and the overlay URLs in OBS keep their addresses. Stop the old apps first (both use them).
 #
-# Router: forward public TCP 443 -> NAS 30443 and public TCP 80 -> NAS 30080 (Let's Encrypt).
+# Router: forward public TCP 443 -> NAS 30443 and public TCP 80 -> NAS 30080: Relay's own HTTPS, with a
+#   Let's Encrypt certificate for your public IP (no domain needed). For OBS or a sender outside your
+#   network, also UDP 8890 (SRT) and, only for SRTLA bonding, UDP 5000, with SRT encryption on.
 #   Do NOT forward 1935 or 4848, and never forward to the NAS's own 80/443 (that is the TrueNAS admin
-#   UI). Or forward nothing: remote access through a Cloudflare tunnel (Settings -> Remote access, or
-#   TUNNEL_TOKEN below; docs/relay-pro/REMOTE-ACCESS.md).
+#   UI). The OBS computer needs no port: the CTD OBS plugin connects out. Optional alternative to the
+#   443/80 forwards: a Cloudflare tunnel (Settings -> Remote access, or TUNNEL_TOKEN below;
+#   docs/relay-pro/REMOTE-ACCESS.md); with a token set Relay skips Let's Encrypt, so not both.
 
 services:
   relay-pro:
@@ -61,7 +64,8 @@ services:
       # Optional, uncomment as needed (see relay/docs/INSTALL-TRUENAS.md):
       # ACME_EMAIL: you@example.com
       # PUBLIC_HOST: stream.example.com
-      # Remote access without port forwarding (or paste the token in Settings -> Remote access):
+      # Optional alternative to the 443/80 forwards: a Cloudflare tunnel (or paste the token in Settings ->
+      # Remote access). With a token set Relay skips Let's Encrypt: use one or the other, not both.
       # TUNNEL_TOKEN: eyJhIjoi...
       # Only if the old apps got their keys from the environment (MOVING-OVER.md -> Keys):
       # MASTER_KEY: ...

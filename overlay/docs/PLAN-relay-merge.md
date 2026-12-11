@@ -1,7 +1,9 @@
 # Plan: merging CTD Overlay into CTD Relay (roadmap "Relay F5")
 
-Status: **a plan, no code.** Written 2026-11-29 from `ctd-overlay` 0.25.0 and `ctd-relay` 0.2.120
-(read-only). It is a step toward one product, **CTD Server**. Nothing here is decided until Juan
+Status: **built as Relay Pro** (the repository's `docs/PLAN.md`, sections 1–6, merged in #38–#46;
+the audit's fixes in #48 and #49). This document stays as the reasoning; where the built thing
+differs, `docs/PLAN.md` and `docs/relay-pro/` are right. Written 2026-11-29 from `ctd-overlay`
+0.25.0 and `ctd-relay` 0.2.120 (read-only). It is a step toward one product, **CTD Server**. Nothing here is decided until Juan
 and the CTO say so in the hub.
 
 ## 1. Where we start
@@ -118,7 +120,8 @@ Each step ships on its own and can be stopped after.
 
 1. **Hub decision and contracts.** Entries in AGENT-REQUESTS for the managed-mode identity header,
    the internal link and the viewer role, agreed by both owners.
-2. **Overlay: managed mode** (`SKP_MANAGED=relay`):
+2. **Overlay: managed mode** (built: on when `SKP_RELAY_IDENTITY_FILE` names the shared-secret file;
+   the base path is `SKP_BASE_PATH`):
    - a base path for the admin pages and API behind a prefix;
    - the loopback-only identity header with the shared-secret file;
    - its own sign-in off, apart from break-glass;

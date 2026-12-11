@@ -164,7 +164,7 @@ export async function startFakeGithub() {
       if (u.protocol !== 'https:') throw new TypeError('only https');
       return fetch(`${base}/${u.host}${u.pathname}${u.search}`, { method: init.method || 'GET', headers: init.headers, body: init.body, signal: init.signal, redirect: 'manual' });
     },
-    lookup: async () => [{ address: '140.82.112.6', family: 4 }],
+    lookup: async () => [{ address: '203.0.113.6', family: 4 }],
     token(value, { login = 'someone', repos: list = [], scopes } = {}) { tokens.set(value, { login, repos: list, scopes }); },
     repo(name, { private: priv = false } = {}) { if (!repos.has(name)) repos.set(name, { private: priv, releases: [] }); else repos.get(name).private = priv; },
     release(name, tag, { assets = [], prerelease = false, draft = false } = {}) {

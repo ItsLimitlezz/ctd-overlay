@@ -13,6 +13,7 @@ import { readCertInfo, renewalTime } from './cert-info.js';
 import { ACME_STATE_KEY, createTlsManager, type TlsManagerDeps } from './tls-manager.js';
 
 const log = pino({ level: 'silent' });
+// A routable public address, not RFC 5737: the manager only orders a certificate for an IP classifyIp calls public.
 const IP = '93.184.216.34';
 const HOUR = 3_600_000;
 

@@ -1,16 +1,26 @@
-# Remote access without port forwarding
+# Remote access
 
-Relay Pro can be reached from anywhere (the web UI, CTD Live on your phone, CTD OBS away from home)
-with **nothing forwarded on your router**. Relay runs Cloudflare's `cloudflared` itself: it
-connects **out** to Cloudflare, and Cloudflare brings visitors of your address (for example
-`https://relay.example.com`) back to Relay through that connection. It works behind CGNAT too, and
-Relay doesn't need a certificate of its own for it: Cloudflare's covers the address.
+How Relay Pro is reached from outside your network (the web UI, CTD Live on your phone, CTD OBS
+away from home). There are two ways; use one of them.
 
-What you need: a free Cloudflare account and a domain whose DNS is on Cloudflare (any registrar; a
-cheap domain is fine). Nothing to install: `cloudflared` is in the Relay Pro image (and in `tools/`
-after `npm run setup-tools`).
+| | How | Needs |
+|---|---|---|
+| **Usual: forward 443 and 80** | On the router, forward **TCP 443** and **TCP 80** to Relay. Relay serves its own HTTPS with a **Let's Encrypt certificate for your public IP** (`TLS_MODE=auto`, the default): no domain needed. Port 80 is for Let's Encrypt's check and a redirect to HTTPS. | A public IPv4 address (not CGNAT) and a router you can configure. Details: [relay/docs/INSTALL-TRUENAS.md → HTTPS](../../relay/docs/INSTALL-TRUENAS.md#https). |
+| **Optional alternative: a Cloudflare tunnel** | Relay runs Cloudflare's `cloudflared` itself: it connects **out** to Cloudflare, and Cloudflare brings visitors of your address (for example `https://relay.example.com`) back to Relay. Works behind CGNAT; Cloudflare's certificate covers the address. **Off unless a tunnel token is set.** | A free Cloudflare account and a domain whose DNS is on Cloudflare. |
 
-## Set it up (about 5 minutes)
+Either way, remote OBS video comes in over **encrypted SRT** on a forwarded UDP port (below),
+**1935 (RTMP) is never forwarded**, and the computer running OBS never has a port opened: the CTD
+OBS plugin connects out to Relay (the OBS uplink, [API.md §12.3](../../relay/docs/API.md)).
+
+**Don't use both.** While a tunnel token is set, Relay doesn't ask Let's Encrypt for a certificate
+(`TLS_MODE=auto`): it keeps a valid one until it is an hour from expiry, then serves its
+self-signed one. A 443 forward kept beside the tunnel then serves the self-signed certificate, which
+browsers and the phone app refuse. Pick the forward or the tunnel.
+
+The rest of this page is the tunnel. Nothing to install for it: `cloudflared` is in the Relay Pro
+image (and in `tools/` after `npm run setup-tools`).
+
+## Set up the tunnel (about 5 minutes)
 
 1. **Create a tunnel.** In the Cloudflare dashboard: **Zero Trust → Networks → Tunnels → Create a
    tunnel**, type **Cloudflared**, any name (e.g. `relay-pro`).
@@ -38,8 +48,9 @@ after `npm run setup-tools`).
 5. **Try it**: open `https://relay.example.com` on your phone with Wi-Fi off. Then show a new QR code
    in **Settings → API → Connect a phone**: it now carries the tunnel's address, so the phone works on
    mobile data and controls OBS through Relay.
-6. **Close the router.** Remove the port forwards for 443 and 80 if you had them. **Never forward
-   1935.**
+6. **Remove the 443 and 80 forwards** if you had them: with a token set, Relay stops renewing its
+   Let's Encrypt certificate, so a forwarded 443 would serve the self-signed one (above). **Never
+   forward 1935.**
 
 ### Why `http://localhost:8090` and not Relay's HTTPS port
 
@@ -66,9 +77,10 @@ Relay builds every link meant for outside your network with one rule (`services.
 3. else, as before: `PUBLIC_HOST`, else the detected public IP, on `PUBLIC_PORT`.
 
 It is used for the phone's QR code (`api=`, docs/API.md §11), so also for the OBS socket relay (§12),
-for OAuth redirect URIs, the chat overlay link and the approve links of app pairings. It is also the
-address Overlay should be given as its public address (`SKP_PUBLIC_URL`) once Relay Pro supervises
-it (docs/PLAN.md §1). The LAN address (`lan=` in the QR code, the LAN URL in
+for OAuth redirect URIs, the chat overlay link and the approve links of app pairings. The Studio (Overlay,
+which Relay Pro supervises) is reached through Relay's own address (`/studio/`, `/o/`) and gives
+overlay links at the address you reached Relay at, so it needs no `SKP_PUBLIC_URL` of its own
+([STUDIO.md](STUDIO.md)). The LAN address (`lan=` in the QR code, the LAN URL in
 Settings → API) is unchanged.
 
 ## What the tunnel carries, and what it doesn't
@@ -103,7 +115,7 @@ Details: [relay/docs/SRT.md](../../relay/docs/SRT.md) (Encryption, router) and
 
 | Port | With the tunnel |
 |---|---|
-| 443, 80 | Nothing to forward. With `TLS_MODE=auto` and a tunnel token, Relay doesn't ask Let's Encrypt for a certificate (it keeps a valid one until it expires, then serves its self-signed one for HTTPS on your LAN). |
+| 443, 80 | Not with the tunnel: they are the other way in. With `TLS_MODE=auto` and a tunnel token, Relay doesn't ask Let's Encrypt for a certificate (it keeps a valid one until an hour before it expires, then serves its self-signed one), so a 443 forward beside the tunnel serves the self-signed certificate. |
 | 1935 (RTMP) | **Never**, tunnel or not. |
 | 8090 | Never: it is inside the container only. Don't add it under `ports:`. |
 | 8890/udp, 5000/udp | Only for OBS or a sender outside your network (SRT, SRTLA), with SRT encryption on. |

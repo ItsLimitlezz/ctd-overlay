@@ -127,28 +127,28 @@ test('skp overlay url | rotate-key | key, and skp key rotate: secrets survive a 
 
 test('a client behind a trusted proxy: X-Forwarded-* believed from it only', () => {
   const req = (peer, headers = {}) => ({ socket: { remoteAddress: peer }, headers });
-  assert.deepEqual(clientOf(req('10.0.0.2', { 'x-forwarded-for': '8.8.8.8' }), ['10.0.0.2']), { ip: '8.8.8.8', https: false, proxied: true });
-  assert.deepEqual(clientOf(req('10.0.0.2', { 'x-forwarded-for': '1.1.1.1, 8.8.8.8, 10.0.0.3', 'x-forwarded-proto': 'https' }), ['10.0.0.2', '10.0.0.3']), { ip: '8.8.8.8', https: true, proxied: true }, 'from the right, past trusted proxies');
-  assert.deepEqual(clientOf(req('::ffff:192.168.1.9', { 'x-forwarded-for': '8.8.8.8' }), ['10.0.0.2']), { ip: '192.168.1.9', https: false, proxied: false }, 'anyone else\'s is ignored');
+  assert.deepEqual(clientOf(req('10.0.0.2', { 'x-forwarded-for': '203.0.113.8' }), ['10.0.0.2']), { ip: '203.0.113.8', https: false, proxied: true });
+  assert.deepEqual(clientOf(req('10.0.0.2', { 'x-forwarded-for': '198.51.100.1, 203.0.113.8, 10.0.0.3', 'x-forwarded-proto': 'https' }), ['10.0.0.2', '10.0.0.3']), { ip: '203.0.113.8', https: true, proxied: true }, 'from the right, past trusted proxies');
+  assert.deepEqual(clientOf(req('::ffff:192.168.1.9', { 'x-forwarded-for': '203.0.113.8' }), ['10.0.0.2']), { ip: '192.168.1.9', https: false, proxied: false }, 'anyone else\'s is ignored');
 });
 
 test('lan mode serves the local network only; public mode answers outsiders over HTTPS only, with HSTS and __Host- cookies', async (t) => {
   const lan = await start(t, { env: { SKP_EXPOSURE: 'lan', SKP_HOST: '127.0.0.1', SKP_TRUST_PROXY: '127.0.0.1' } });
   const via = (p, client, headers = {}) => fetch(`${p.url}/api/v1/setup`, { headers: { 'x-forwarded-for': client, ...headers } });
-  assert.equal((await via(lan.platform, '8.8.8.8')).status, 403);
+  assert.equal((await via(lan.platform, '203.0.113.8')).status, 403);
   assert.equal((await via(lan.platform, '192.168.1.5')).status, 200);
   assert.equal((await via(lan.platform, '100.101.102.103')).status, 200, 'a VPN such as Tailscale counts as local');
   // A port forward without TLS, opened on purpose: the internet gets in too, and it is said.
   const open = await start(t, { env: { SKP_EXPOSURE: 'lan', SKP_HOST: '127.0.0.1', SKP_TRUST_PROXY: '127.0.0.1', SKP_ALLOW_PLAIN_INTERNET: 'true' } });
-  assert.equal((await via(open.platform, '8.8.8.8')).status, 200);
+  assert.equal((await via(open.platform, '203.0.113.8')).status, 200);
   assert.match(open.platform.config.warnings.join(' '), /SKP_ALLOW_PLAIN_INTERNET is on/);
   assert.throws(() => loadConfig({ argv: [], env: { SKP_EXPOSURE: 'public', SKP_TRUST_PROXY: '127.0.0.1', SKP_PUBLIC_URL: 'https://o.example.com', SKP_ALLOW_PLAIN_INTERNET: 'true' } }), /only for SKP_EXPOSURE=lan/);
   assert.throws(() => loadConfig({ argv: [], env: { SKP_ALLOW_PLAIN_INTERNET: 'true' } }), /only for SKP_EXPOSURE=lan/);
   const pub = await start(t, { env: { SKP_EXPOSURE: 'public', SKP_HOST: '127.0.0.1', SKP_TRUST_PROXY: '127.0.0.1', SKP_PUBLIC_URL: 'https://overlays.example.com' } });
-  const plain = await via(pub.platform, '8.8.8.8', { 'x-forwarded-proto': 'http' });
+  const plain = await via(pub.platform, '203.0.113.8', { 'x-forwarded-proto': 'http' });
   assert.equal(plain.status, 403);
   assert.match((await plain.json()).detail, /https:\/\/overlays\.example\.com/);
-  const outside = { 'x-forwarded-for': '8.8.8.8', 'x-forwarded-proto': 'https', host: 'overlays.example.com', origin: 'https://overlays.example.com', 'content-type': 'application/json' };
+  const outside = { 'x-forwarded-for': '203.0.113.8', 'x-forwarded-proto': 'https', host: 'overlays.example.com', origin: 'https://overlays.example.com', 'content-type': 'application/json' };
   const setup = (headers) => fetch(`${pub.platform.url}/api/v1/setup`, { method: 'POST', headers, body: JSON.stringify({ code: pub.platform.auth.setupCode, username: 'juan', password: PASSWORD }) });
   assert.equal((await setup(outside)).status, 403, 'a stranger with the code can\'t claim it (07 §7.2)');
   const made = await setup({ ...outside, 'x-forwarded-for': '192.168.1.5' });

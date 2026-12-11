@@ -105,6 +105,6 @@ describe('connect a phone', () => {
     expect(urlIsPrivate('https://nas.local/api/v1')).toBe(true);
     expect(urlIsPrivate('https://[fd00::1]/api/v1')).toBe(true);
     expect(urlIsPrivate('https://100.100.1.2/api/v1')).toBe(true); // CGNAT / Tailscale
-    expect(urlIsPrivate('https://8.8.8.8:30443/api/v1')).toBe(false);
+    expect(urlIsPrivate('https://203.0.113.7:30443/api/v1')).toBe(false);
   });
 });
