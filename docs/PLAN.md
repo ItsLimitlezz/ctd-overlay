@@ -141,6 +141,16 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   under Relay Pro's data directory as they are, so overlays, templates, shows and their URLs and
   keys carry over. Nothing is changed in the old directories. A dry run says what it will do.
 - The TrueNAS move: a new app with the imported datasets; the old apps stopped, not deleted.
+- **Status: built, in review (branch rp/s6-import).** `relay/server/src/import.ts` (the command:
+  `relay-pro import` in the image, `npm run import` from `relay/`) and `relay/server/src/moveover/`.
+  Databases copied with `VACUUM INTO` (opened immutable when closed cleanly: nothing is written
+  beside them; one in use is refused unless `--live`); everything else copied with its mode; both
+  master keys carried and checked to decrypt before anything is written; a newer schema of either
+  half refused; `--dry-run` (sizes, counts), `--force` (a `pre-import-<time>/` backup), a staging
+  directory moved into place only when complete. The two links become one: Overlay's old paired
+  CTD Relay connection becomes the built-in one (its id and bindings kept), others turned off; in
+  Relay its pairing token is revoked and its `ctd-overlay` app removed. Guide, TrueNAS steps and
+  rollback: [relay-pro/MOVING-OVER.md](relay-pro/MOVING-OVER.md).
 
 ### 7. CTD's own platform keys (later; design only now)
 - Release builds carry CTD's OAuth client IDs (Twitch, YouTube, Kick…) so people sign in with

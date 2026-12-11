@@ -43,7 +43,7 @@ import systemRoutes from '../http/routes/system.js';
 import obsWebhookRoutes from '../http/routes/obs-webhooks.js';
 import tokenRoutes from '../http/routes/tokens.js';
 import { createSecretBox } from '../security/secretbox.js';
-import type { AppServices, ConnectedAppsRepo, MediaServer, Orchestrator, OrchestratorRegistry, ProfilesRepo, Repos, TlsManager } from '../services.js';
+import type { AppServices, ConnectedAppsRepo, SecretBox, MediaServer, Orchestrator, OrchestratorRegistry, ProfilesRepo, Repos, TlsManager } from '../services.js';
 import dockRoutes from './dock.js';
 import { EventHub, eventHubDeps } from './event-hub.js';
 import { createAppRegistry, type AppRegistryHandle } from './hub.js';
@@ -268,11 +268,13 @@ export async function createTestApi(
     guestLimits?: Partial<GuestFeedLimits>;
     /** The guest feeds' LL-HLS service (default: none, the routes answer 503 unavailable). */
     guestLive?: (guests: GuestFeeds) => LivePreviewService<string>;
+    /** A real database and its key (default: a new in-memory one with a random key). */
+    database?: { db: Db; secretBox: SecretBox };
   } = {},
 ): Promise<TestApi> {
   const now = opts.now ?? Date.now;
-  const secretBox = createSecretBox(crypto.randomBytes(32));
-  const db = openDatabase(':memory:');
+  const secretBox = opts.database?.secretBox ?? createSecretBox(crypto.randomBytes(32));
+  const db = opts.database?.db ?? openDatabase(':memory:');
   const repos = createRepos(db, secretBox);
   const bus = new EventBus();
   const state = { current: session({ status: 'offline', startedAt: null }) };
