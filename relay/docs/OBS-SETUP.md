@@ -19,7 +19,7 @@ In CTD Relay, open **Settings → OBS setup** (admins only). It shows:
 
 Copy them with the copy buttons rather than typing them. Each feed has its own random key, and only the right key can publish. Treat the keys like passwords. If one leaks, **rotate** it on the same page and paste the new key into OBS.
 
-RTMP is LAN-only by design: never port-forward 1935. OBS must run on the same network as the server (or reach it over a VPN).
+RTMP is LAN-only by design: never port-forward 1935. OBS somewhere else sends over **SRT** instead: forward UDP 8890 (and 5000 for SRTLA) only, with SRT encryption on, and use the SRT address from Settings → OBS setup, which carries the SRT passphrase ([SRT.md](SRT.md)). The web UI and the apps go through the Cloudflare tunnel ([REMOTE-ACCESS.md](../../docs/relay-pro/REMOTE-ACCESS.md)).
 
 ## Main output (landscape)
 

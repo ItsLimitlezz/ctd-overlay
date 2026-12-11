@@ -78,11 +78,26 @@ Settings → API) is unchanged.
 | Web UI, `/api/v1`, `/dock`, overlays | Yes |
 | WebSockets (live updates, the phone's OBS control, chat overlay) and event streams | Yes |
 | Uploads (show profiles, assets) | Up to 100 MB per request on Cloudflare's free plan; bigger files from the LAN |
-| **RTMP (1935)**, **SRT (8890/udp)**, **SRTLA (5000/udp)** | **No.** Cloudflare's tunnel carries HTTP. OBS on your network streams to the NAS's LAN address as always. OBS or a sender elsewhere needs a VPN (Tailscale, below) or, for SRT/SRTLA only, a forward. |
+| **RTMP (1935)**, **SRT (8890/udp)**, **SRTLA (5000/udp)** | **No.** Cloudflare's tunnel carries HTTP. OBS on your network streams to the NAS's LAN address as always. OBS or a sender elsewhere sends over **SRT** (or SRTLA) through a forwarded UDP port, encrypted with Relay's SRT passphrase (below). RTMP is never forwarded. |
 
 Relay never shows the tunnel's hostname as an RTMP or SRT address: through the tunnel, the OBS server
 URL, extra feed links and pull links use the **Ingest host** setting, else `LAN_HTTP_HOST`, else
 the public IP. Set **Settings → General → Ingest host** to the NAS's LAN address so it is always right.
+
+### Remote OBS video: encrypted SRT through one forwarded port
+
+1. On the router, forward **UDP 8890** to the NAS (and **UDP 5000** for SRTLA from BELABOX/Moblin).
+   Nothing else: **never 1935**.
+2. Keep **SRT encryption** on (Settings → OBS setup → SRT encryption; on by default). Every SRT
+   address Relay shows then carries the passphrase (`…&passphrase=…`), and MediaMTX refuses a sender
+   without it.
+3. In the remote OBS: Settings → Stream → Service *Custom…*, Server = the SRT address from Settings →
+   OBS setup, Stream Key empty. Replace its host with your home connection's address: your public IP
+   or a DNS name pointing at it **without** Cloudflare's proxy (the tunnel's hostname carries no
+   UDP), e.g. `srt://203.0.113.7:8890?streamid=…&passphrase=…`.
+
+Details: [relay/docs/SRT.md](../../relay/docs/SRT.md) (Encryption, router) and
+[relay/docs/SRTLA.md](../../relay/docs/SRTLA.md).
 
 ## What not to forward
 
@@ -91,7 +106,7 @@ the public IP. Set **Settings → General → Ingest host** to the NAS's LAN add
 | 443, 80 | Nothing to forward. With `TLS_MODE=auto` and a tunnel token, Relay doesn't ask Let's Encrypt for a certificate (it keeps a valid one until it expires, then serves its self-signed one for HTTPS on your LAN). |
 | 1935 (RTMP) | **Never**, tunnel or not. |
 | 8090 | Never: it is inside the container only. Don't add it under `ports:`. |
-| 8890/udp, 5000/udp | Only if a sender outside your network needs plain SRT or SRTLA (unchanged). |
+| 8890/udp, 5000/udp | Only for OBS or a sender outside your network (SRT, SRTLA), with SRT encryption on. |
 
 ## Status and problems
 
@@ -127,14 +142,6 @@ Security details: [relay/docs/SECURITY.md → Remote access](../../relay/docs/SE
 ## Privacy
 
 Cloudflare terminates HTTPS for your hostname, so it can see what passes through it (as any HTTPS
-reverse proxy can): logins, API tokens in headers, chat. If you'd rather not, use a VPN.
-
-## Alternative: Tailscale
-
-[Tailscale](https://tailscale.com) is a VPN between your own devices: install it on the NAS (TrueNAS
-has a Tailscale app) and on your phone and laptop. Nothing is forwarded either, and unlike a
-Cloudflare tunnel it carries **RTMP and SRT too**, so OBS can stream to Relay from anywhere. The
-catch: every device must run Tailscale and be signed in to your tailnet; guests and plain browsers
-can't just open a link. Use the NAS's Tailscale address (or MagicDNS name) as Relay's address on
-those devices, and set **Public address** to it if the phone's QR code should carry it. Tailscale
-addresses are in `100.64.0.0/10`, which Relay counts as LAN by default (LAN plain HTTP, docs/SECURITY.md).
+reverse proxy can): logins, API tokens in headers, chat. If that matters, put Cloudflare Access in
+front of the hostname ([relay/docs/SECURITY.md](../../relay/docs/SECURITY.md#remote-access-cloudflare-tunnel)).
+Video never passes through Cloudflare: it comes in over the forwarded, encrypted SRT port.

@@ -68,6 +68,7 @@ describe('SRTLA endpoint helpers', () => {
       port: 5000,
       streamId: `publish:live/landscape:key=${LAND}`,
       url: `srtla://relay.example.com:5000?streamid=publish:live/landscape:key=${LAND}`,
+      passphrase: null,
     });
     expect(srtlaEndpointFromStreamKey('relay.example.com', 5000, 'live', `studio/vertical?key=${VERT}`)!.streamId).toBe(`publish:live/studio/vertical:key=${VERT}`);
     expect(srtlaEndpointFromStreamKey('relay.example.com', 5000, 'live', 'landscape')).toBeNull();

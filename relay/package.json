@@ -24,6 +24,7 @@
     "e2e:guests": "tsx scripts/guest-feeds-e2e.ts",
     "e2e:srt": "tsx scripts/srt-e2e.ts",
     "e2e:srtla": "tsx scripts/srtla-e2e.ts",
+    "e2e:srt-passphrase": "tsx scripts/srt-passphrase-e2e.ts",
     "cli": "tsx server/src/cli.ts"
   },
   "dependencies": {

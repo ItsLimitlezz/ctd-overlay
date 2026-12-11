@@ -9,6 +9,7 @@ import type { AppServices } from '../../services.js';
 import { audit, requireAdmin, type RouteOptions } from '../guards.js';
 import { HttpError, installErrorHandler } from '../validation.js';
 import { srtlaStatusOf, srtStatusOf } from '../../media/srt-status.js';
+import { srtPassphraseOf } from '../../media/srt-encryption.js';
 import { srtPublishUrlFromStreamKey } from '../../../../shared/srt.js';
 import { srtlaEndpointFromStreamKey } from '../../../../shared/srtla.js';
 import { mediaHostname } from '../../tunnel/public-url.js'; // Relay Pro §5: no RTMP/SRT host from the tunnel
@@ -53,11 +54,13 @@ export async function ingestInfoFor(services: AppServices, profileId: string, re
   const serverUrl = `rtmp://${host}:${config.rtmpPort}/${media.appName}`;
   const srt = srtStatusOf(media);
   const srtlaStatus = srtlaStatusOf(media);
+  // SRT encryption (docs/SRT.md → Encryption): every SRT/SRTLA address carries the passphrase.
+  const passphrase = srtPassphraseOf(services);
   const feeds = await Promise.all(
     FEEDS.map(async (feed) => {
       const streamKey = await media.streamKeyField(profileId, feed);
-      const srtUrl = srt.enabled && srt.port ? srtPublishUrlFromStreamKey(host, srt.port, media.appName, streamKey) : null;
-      const srtla = srtlaStatus.enabled && srtlaStatus.port ? srtlaEndpointFromStreamKey(host, srtlaStatus.port, media.appName, streamKey) : null;
+      const srtUrl = srt.enabled && srt.port ? srtPublishUrlFromStreamKey(host, srt.port, media.appName, streamKey, undefined, passphrase) : null;
+      const srtla = srtlaStatus.enabled && srtlaStatus.port ? srtlaEndpointFromStreamKey(host, srtlaStatus.port, media.appName, streamKey, passphrase) : null;
       return { feed, streamKey, fullUrl: `${serverUrl}/${streamKey}`, srtUrl, srtla };
     }),
   );

@@ -55,7 +55,7 @@ describe('guest feeds (web)', () => {
       streamKey: 'q7m2x9k4tb?key=abc',
       fullUrl: 'rtmp://relay.example.com:1935/guest/q7m2x9k4tb?key=abc',
       srtUrl: 'srt://relay.example.com:8890?streamid=publish:guest/q7m2x9k4tb:key=abc&latency=500000',
-      srt: { enabled: true, port: 8890, latencyMs: 500, lanLatencyMs: 150, reason: null },
+      srt: { enabled: true, port: 8890, latencyMs: 500, lanLatencyMs: 150, reason: null, encrypted: false },
     };
     const text = ingestText('Cam', info)!;
     expect(text).toContain('srt://relay.example.com:8890?streamid=publish:guest/q7m2x9k4tb:key=abc&latency=500000');
@@ -72,11 +72,34 @@ describe('guest feeds (web)', () => {
       streamKey: 'q7m2x9k4tb?key=abc',
       fullUrl: 'rtmp://relay.example.com:1935/guest/q7m2x9k4tb?key=abc',
     };
-    const srtla = { host: 'relay.example.com', port: 5000, streamId: 'publish:guest/q7m2x9k4tb:key=abc', url: 'srtla://relay.example.com:5000?streamid=publish:guest/q7m2x9k4tb:key=abc' };
+    const srtla = { host: 'relay.example.com', port: 5000, streamId: 'publish:guest/q7m2x9k4tb:key=abc', url: 'srtla://relay.example.com:5000?streamid=publish:guest/q7m2x9k4tb:key=abc', passphrase: null };
     const text = ingestText('Cam', { ...base, srtla })!;
     expect(text).toContain('srtla://relay.example.com:5000?streamid=publish:guest/q7m2x9k4tb:key=abc');
     expect(text).toContain('SRTLA receiver address relay.example.com, port 5000 UDP, SRT streamid publish:guest/q7m2x9k4tb:key=abc');
     expect(ingestText('Cam', { ...base, srtla: null })).not.toContain('SRTLA');
+  });
+
+  it('copy text: with SRT encryption on, the SRT address and the SRTLA lines carry the passphrase', () => {
+    const base = {
+      profileId: 'default',
+      slot: 'q7m2x9k4tb',
+      serverUrl: 'rtmp://relay.example.com:1935/guest',
+      streamKey: 'q7m2x9k4tb?key=abc',
+      fullUrl: 'rtmp://relay.example.com:1935/guest/q7m2x9k4tb?key=abc',
+      srtUrl: 'srt://relay.example.com:8890?streamid=publish:guest/q7m2x9k4tb:key=abc&latency=500000&passphrase=Pass_0123456789',
+      srt: { enabled: true, port: 8890, latencyMs: 500, lanLatencyMs: 150, reason: null, encrypted: true },
+      srtla: {
+        host: 'relay.example.com',
+        port: 5000,
+        streamId: 'publish:guest/q7m2x9k4tb:key=abc',
+        url: 'srtla://relay.example.com:5000?streamid=publish:guest/q7m2x9k4tb:key=abc&passphrase=Pass_0123456789',
+        passphrase: 'Pass_0123456789',
+      },
+    };
+    const text = ingestText('Cam', base)!;
+    expect(text).toContain('&passphrase=Pass_0123456789');
+    expect(text).toContain('it carries the SRT passphrase');
+    expect(text).toContain('SRT passphrase Pass_0123456789');
   });
 
   it('applies a guest-feed socket message to the list (unknown slots wait for a refetch)', () => {

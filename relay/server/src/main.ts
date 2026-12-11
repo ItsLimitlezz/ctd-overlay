@@ -41,7 +41,7 @@ import { bindReportsDatabase, reportsFor } from './reports/index.js';
 import type { DriverContext } from './platforms/types.js';
 import { createSecretBox, loadMasterKey } from './security/secretbox.js';
 import { announceSetupCodeIfNeeded } from './security/setup-code.js';
-import type { AppServices } from './services.js';
+import { profileSecretScope, type AppServices } from './services.js';
 import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/blob-store.js';
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
 import { createTlsManager } from './tls/tls-manager.js';
@@ -49,6 +49,8 @@ import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; 
 // Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
 import { publicBaseUrlFn } from './tunnel/public-url.js';
 import { bindRemoteAccess, RemoteAccess, remoteAccessOf, TUNNEL_SECRET_SCOPE } from './tunnel/remote-access.js';
+import { bindSrtEncryption, SrtEncryption, SRT_SECRET_SCOPE } from './media/srt-encryption.js';
+import { INTERNAL_READER_KEY, isValidKey } from './media/authorize.js';
 import { DEFAULT_TUNNEL_PORT } from '../../shared/tunnel.js';
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -138,7 +140,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   const log = pino({
     level: config.logLevel,
     redact: {
-      paths: ['*.password', '*.streamKey', '*.accessToken', '*.refreshToken', '*.token', '*.url', 'req.headers.cookie'],
+      paths: ['*.password', '*.passphrase', '*.streamKey', '*.accessToken', '*.refreshToken', '*.token', '*.url', 'req.headers.cookie'],
       censor: '[redacted]',
     },
   });
@@ -206,7 +208,15 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
     for (const slot of e.removed) void pull.forgetGuest(slot).catch(() => {});
   });
   void pull.load().catch((err: unknown) => log.error({ err: err instanceof Error ? err.message : String(err) }, 'Could not load pull link keys'));
-  const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth: guestRoutes, pull });
+  // SRT encryption (docs/SRT.md → Encryption): one passphrase per install, on by default. An install
+  // whose ingest secret already exists handed out SRT addresses before: Settings says to update them.
+  const srtEncryption = new SrtEncryption({
+    secrets: repos.secrets.scoped(SRT_SECRET_SCOPE),
+    settings: repos.settings,
+    log: log.child({ mod: 'srt' }),
+    existingInstall: async () => isValidKey(await repos.secrets.scoped(profileSecretScope(DEFAULT_PROFILE_ID, 'ingest')).get(INTERNAL_READER_KEY)),
+  });
+  const media = createMediaServer({ config, bus, log: log.child({ mod: 'mediamtx' }), repos, guests, routeAuth: guestRoutes, pull, srtEncryption });
   guestRoutes.attachMedia(media);
   void guestRoutes.load();
   // Push ids are destination ids; the supervisor reads the destination's profile to pick its feeds.
@@ -275,6 +285,7 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   bindRemoteAccess(services, remoteAccess);
   bindGuestRoutes(services, guestRoutes);
   bindPullLinks(services, pull);
+  bindSrtEncryption(services, srtEncryption);
   liveCheck = (profileId) => {
     try {
       return services.orchestrators.get(profileId).state().status !== 'offline';

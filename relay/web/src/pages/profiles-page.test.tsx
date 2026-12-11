@@ -196,7 +196,7 @@ describe('OBS setup per profile (static render)', () => {
     const srtOn: IngestInfo = {
       ...info('default', ''),
       feeds: info('default', '').feeds.map((f) => ({ ...f, srtUrl: `srt://10.20.30.40:8890?streamid=publish:live/${f.feed}:key=abc&latency=500000` })),
-      srt: { enabled: true, port: 8890, latencyMs: 500, lanLatencyMs: 150, reason: null },
+      srt: { enabled: true, port: 8890, latencyMs: 500, lanLatencyMs: 150, reason: null, encrypted: false },
     };
     const on = withProfiles({}, <IngestCard info={srtOn} profile={null} profileCount={1} rotating={null} onRotate={asyncNoop} />);
     expect(on).toContain('Low delay: SRT');
@@ -209,7 +209,7 @@ describe('OBS setup per profile (static render)', () => {
     const off = withProfiles(
       {},
       <IngestCard
-        info={{ ...info('default', ''), srt: { enabled: false, port: null, latencyMs: 500, lanLatencyMs: 150, reason: 'SRT is turned off on this server (SRT_PORT=0).' } }}
+        info={{ ...info('default', ''), srt: { enabled: false, port: null, latencyMs: 500, lanLatencyMs: 150, reason: 'SRT is turned off on this server (SRT_PORT=0).', encrypted: false } }}
         profile={null}
         profileCount={1}
         rotating={null}
@@ -227,7 +227,7 @@ describe('OBS setup per profile (static render)', () => {
       ...base,
       feeds: base.feeds.map((f) => ({
         ...f,
-        srtla: { host: 'relay.example.com', port: 5000, streamId: `publish:live/${f.feed}:key=abc`, url: `srtla://relay.example.com:5000?streamid=publish:live/${f.feed}:key=abc` },
+        srtla: { host: 'relay.example.com', port: 5000, streamId: `publish:live/${f.feed}:key=abc`, url: `srtla://relay.example.com:5000?streamid=publish:live/${f.feed}:key=abc`, passphrase: null },
       })),
       srtlaStatus: { enabled: true, port: 5000, maxGroups: 4, linkCounts: false, reason: null },
     };

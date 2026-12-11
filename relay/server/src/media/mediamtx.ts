@@ -49,6 +49,7 @@ import { APP_NAME, feedPath, guestPath, INTERNAL_READER_USER, streamKeyPath, typ
 import { defaultSpawn, onLines, terminate, type SpawnFn } from './process-utils.js';
 import { redactSecretsInText } from './redact.js';
 import { createSrtlaReceiver, type SrtlaReceiver } from './srtla.js';
+import { SrtFeedsLiveError, type SrtEncryption } from './srt-encryption.js';
 
 export interface MediaServerDeps {
   spawn?: SpawnFn;
@@ -96,6 +97,8 @@ export interface MediaServerOptions {
   routeAuth?: RouteAuth;
   /** Pull links (media/pull-links.ts): read keys for OBS Media Source / VLC readers, and their count. */
   pull?: PullLinks;
+  /** SRT encryption (media/srt-encryption.ts): the passphrase MediaMTX enforces on every path. Optional (tests). */
+  srtEncryption?: SrtEncryption;
 }
 
 const RESTART_MIN_MS = 1_000;
@@ -149,7 +152,7 @@ interface ProfileIngest {
   feeds: Map<Feed, FeedSlot>;
 }
 
-export function createMediaServer({ config, bus, log, repos, guests, routeAuth, pull }: MediaServerOptions, deps: MediaServerDeps = {}): MediaServer {
+export function createMediaServer({ config, bus, log, repos, guests, routeAuth, pull, srtEncryption }: MediaServerOptions, deps: MediaServerDeps = {}): MediaServer {
   const spawn = deps.spawn ?? defaultSpawn;
   const now = deps.now ?? Date.now;
   const pollIntervalMs = deps.pollIntervalMs ?? 1_000;
@@ -195,6 +198,10 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
   let pollAbort = new AbortController();
   let pollFailures = 0;
   let lastError: string | null = null;
+  /** The loopback auth server's port, for rewriting the config (SRT encryption changes). */
+  let authPort: number | null = null;
+  /** MediaMTX is being restarted on purpose (a setting it couldn't take at runtime): spawn again at once. */
+  let plannedRestart = false;
 
   /** Profiles whose paths are accepted, by id; non-default ones also by slug. */
   const profiles = new Map<string, ProfileIngest>();
@@ -562,6 +569,11 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
       proc = null;
       markAllOffline();
       if (!running) return;
+      if (plannedRestart) {
+        plannedRestart = false;
+        spawnProcess();
+        return;
+      }
       if (spawnError && (spawnError.code === 'ENOENT' || spawnError.code === 'EACCES')) {
         log.error(notFound);
         return; // nothing to retry until the binary is installed
@@ -600,6 +612,61 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
     }
   }
 
+  // ---- config + SRT encryption -------------------------------------------
+
+  /** mediamtx.yml (0600: it may hold the SRT passphrase). MediaMTX reads it at every (re)start. */
+  async function writeConfig(): Promise<void> {
+    if (authPort === null) return;
+    await fs.writeFile(
+      configPath,
+      buildMediaMtxConfig({
+        rtmpPort: config.rtmpPort,
+        apiPort: config.mediamtxApiPort,
+        authPort,
+        hlsPort,
+        srtPort: srt.enabled ? srt.port : null,
+        srtPassphrase: srtEncryption?.passphrase() ?? null,
+      }),
+      { mode: 0o600 },
+    );
+  }
+
+  /** Restart MediaMTX now (it reads the rewritten config); feeds reconnect. */
+  async function restartMediaMtx(): Promise<void> {
+    const child = proc;
+    if (!child || !running) return;
+    plannedRestart = true;
+    await terminate(child, 5_000);
+  }
+
+  srtEncryption?.attach({
+    async assertCanApply(force) {
+      if (force || !running || !proc || !srt.enabled) return;
+      let items: MtxPath[];
+      try {
+        items = await api.listPaths();
+      } catch {
+        return; // the API doesn't answer: nothing to drop that we could see
+      }
+      const live = items.filter((p) => p.ready || p.online || p.source).length;
+      if (live > 0) throw new SrtFeedsLiveError(live);
+    },
+    async apply(passphrase) {
+      if (!running) return; // start() writes the config with it
+      await writeConfig();
+      if (!srt.enabled || !proc) return; // no SRT listener (or no MediaMTX): the file is enough
+      const value = passphrase ?? '';
+      try {
+        if (!api.patchPathDefaults) throw new Error('no runtime config API');
+        await api.patchPathDefaults({ srtPublishPassphrase: value, srtReadPassphrase: value });
+        log.info({ encrypted: passphrase !== null }, 'SRT encryption applied to the media server');
+      } catch (err) {
+        log.warn({ err: err instanceof Error ? err.message : String(err) }, 'Could not apply SRT encryption at runtime; restarting MediaMTX');
+        await restartMediaMtx();
+      }
+    },
+  });
+
   // ---- MediaServer ------------------------------------------------------
 
   guests?.attachMedia({
@@ -637,7 +704,7 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
     appName: APP_NAME,
 
     srtStatus() {
-      return srt;
+      return srt.enabled && srtEncryption?.passphrase() ? { ...srt, encrypted: true } : srt;
     },
 
     srtlaStatus() {
@@ -663,6 +730,7 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
       if (running) return;
       running = true;
       restartAttempt = 0;
+      plannedRestart = false;
       pollAbort = new AbortController();
       try {
         await loadAllProfiles();
@@ -675,17 +743,10 @@ export function createMediaServer({ config, bus, log, repos, guests, routeAuth, 
             : srtStatusOff(`UDP port ${srtWanted} is already in use on this machine, so SRT is off (RTMP works as usual). Free the port or set SRT_PORT to another one, then restart.`);
           if (!srt.enabled) log.warn({ srtPort: srtWanted }, 'SRT port is in use; SRT stays off');
         }
-        await fs.writeFile(
-          configPath,
-          buildMediaMtxConfig({
-            rtmpPort: config.rtmpPort,
-            apiPort: config.mediamtxApiPort,
-            authPort: auth.port,
-            hlsPort,
-            srtPort: srt.enabled ? srt.port : null,
-          }),
-          { mode: 0o600 },
-        );
+        // SRT encryption first: the passphrase goes into the config MediaMTX starts with.
+        await srtEncryption?.load();
+        authPort = auth.port;
+        await writeConfig();
       } catch (err) {
         running = false;
         await auth?.close();

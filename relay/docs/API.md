@@ -766,6 +766,13 @@ BELABOX takes `host`, `port` and `streamId`; Moblin takes `url`. Both carry the 
 top level gains `srtlaStatus: { enabled, port, maxGroups, linkCounts, reason }` (never a key;
 `linkCounts` is always `false`). See docs/SRTLA.md.
 
+v1.21 (additive): **SRT encryption.** While it is on (the default; Settings → OBS setup → SRT
+encryption), `srtUrl` ends with `&passphrase=<passphrase>` (URL-encoded), `srtla.url` too, and
+`srtla` gains `passphrase` (the server's SRT passphrase for BELABOX/Moblin's passphrase field; `null`
+while encryption is off). `srt` gains `encrypted: true|false` (never the passphrase). A sender
+without the passphrase is refused, so an app that configures OBS must use `srtUrl` as given. See
+docs/SRT.md → Encryption.
+
 ### 9.2 Connected apps (the hub)
 
 Apps register themselves and what they offer so other apps can find them through CTD Relay
@@ -2568,6 +2575,19 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
 `apiVersion` stays `1`: every change below is additive, so clients written for an earlier v1
 keep working (ignore event types and fields you don't know). `GET /api/v1/openapi.json` reports
 the revision in `info.version`.
+
+### v1.21
+
+- **SRT encryption ([SRT.md → Encryption](SRT.md#encryption), additive):** one SRT passphrase per
+  server, on by default (also for servers updating to this version). While it is on, every SRT
+  address in the API carries it: `srtUrl` on `GET /profiles/{id}/ingest`, guest ingest details and
+  Pull links (`…&latency=500000&passphrase=<URL-encoded>`), and `srtla.url`. `SrtlaEndpoint` gains
+  `passphrase` (`string | null`) and `SrtStatus` gains `encrypted` (`boolean`; never the passphrase).
+  MediaMTX refuses SRT and SRTLA senders and SRT Pull link readers without it, so a client that kept
+  an old SRT address (from before the update, or before a regenerate) must fetch it again. RTMP
+  addresses and every other field are unchanged. Admin web routes (not `/api/v1`):
+  `GET`/`PUT /api/srt/encryption`, `POST /api/srt/encryption/regenerate`,
+  `DELETE /api/srt/encryption/notice` (`409 feeds_live` while a feed is coming in, unless `force`).
 
 ### v1.20
 

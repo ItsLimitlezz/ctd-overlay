@@ -9,6 +9,7 @@ import type { ObsWebhookInfo, ObsWebhookList } from '@shared/obs-webhook'; // Re
 import type { PullLinkInfo, ProfilePullLinks } from '@shared/pull-links';
 import type { CreateGuestRouteRequest, GuestRoute, GuestRouteList, GuestRouteSettings, ProfileGuestRoutes, UpdateGuestRouteRequest } from '@shared/guest-routes';
 import type { RemoteAccessResponse } from '@shared/tunnel'; // Relay Pro §5
+import type { SrtEncryptionResponse, SrtEncryptionUpdate, SrtPassphraseRegenerate } from '@shared/srt';
 import type {
   ApiError,
   ApiTokensResponse,
@@ -354,6 +355,11 @@ export const api = {
   putRemoteAccess: (publicAddress: string) => put<RemoteAccessResponse>('/api/remote-access', { publicAddress }),
   putTunnelToken: (token: string) => put<RemoteAccessResponse>('/api/remote-access/token', { token }),
   deleteTunnelToken: () => del<RemoteAccessResponse>('/api/remote-access/token'),
+  // Settings → OBS setup → SRT encryption (docs/SRT.md). Holds the passphrase: admin only.
+  srtEncryption: () => get<SrtEncryptionResponse>('/api/srt/encryption'),
+  putSrtEncryption: (body: SrtEncryptionUpdate) => put<SrtEncryptionResponse>('/api/srt/encryption', body),
+  regenerateSrtPassphrase: (body: SrtPassphraseRegenerate = {}) => post<SrtEncryptionResponse>('/api/srt/encryption/regenerate', body),
+  dismissSrtEncryptionNotice: () => del<SrtEncryptionResponse>('/api/srt/encryption/notice'),
   /** Settings → Advanced: the Instagram chat reader's selector pack (admin). */
   instagramChatPack: () => get<InstagramChatPackStatus>('/api/platforms/instagram/chat/selector-pack'),
   revertInstagramChatPack: () => del<InstagramChatPackStatus>('/api/platforms/instagram/chat/selector-pack'),

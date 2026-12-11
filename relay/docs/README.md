@@ -20,7 +20,7 @@ feeds* (`/guest/<slot>`, `/guest-feeds`).
 | Extra feeds | [GUEST-FEEDS.md](GUEST-FEEDS.md) | Extra video into Relay (a remote guest, a second camera, another computer) for CTD OBS to use, never sent to platforms by itself |
 | Routes | [GUEST-FEEDS.md → Routing](GUEST-FEEDS.md#routing-sending-an-extra-feed-on) | **Send this feed to…**: an extra feed to a custom RTMP server, or in as a profile's Landscape/Vertical feed |
 | Pull link | [GUEST-FEEDS.md → Pull link](GUEST-FEEDS.md#pull-link-watch-a-feed-in-obs-or-vlc-without-a-server), [PULL-LINK.md](PULL-LINK.md) | An address to watch a feed in a second OBS (Media Source) or VLC; PULL-LINK.md has the measured delay and the low-delay Media Source settings |
-| SRT | [SRT.md](SRT.md) | Ingest and pull links over UDP (one port), with the same keys as RTMP; latency and measured delay |
+| SRT | [SRT.md](SRT.md) | Ingest and pull links over UDP (one port), with the same keys as RTMP, encrypted with the server's SRT passphrase; the router step; latency and measured delay |
 | SRTLA | [SRTLA.md](SRTLA.md) | Bonded cellular senders (BELABOX, Moblin) into any feed; the extra UDP port |
 | Feed previews | [PREVIEW.md](PREVIEW.md) | Thumbnails and **Watch** in the web UI |
 | Stream issues | [API.md §17](API.md#17-issues-alerts-when-a-feed-a-stream-or-a-scene-has-a-problem-v116) | What raises an issue and when it clears; the dashboard's issues strip, card badges and 7-day history; §17.7 is the history |

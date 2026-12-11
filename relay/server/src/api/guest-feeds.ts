@@ -89,11 +89,13 @@ export function guestIngestInfo(
   key: string | null,
   srt: SrtStatus = srtStatusOff('SRT is not available on this server.'),
   srtlaStatus: SrtlaStatus = srtlaStatusOff('SRTLA is not available on this server.'),
+  /** SRT encryption (API 1.21): the server's passphrase, carried by the SRT/SRTLA addresses; null = off. */
+  srtPassphrase: string | null = null,
 ): GuestIngestInfo {
   const serverUrl = `rtmp://${serverHost}:${rtmpPort}/${GUEST_APP_NAME}`;
   const streamKey = key ? `${slot}?key=${key}` : null;
-  const srtUrl = key && srt.enabled && srt.port ? srtPublishUrlFromStreamKey(serverHost, srt.port, GUEST_APP_NAME, streamKey!) : null;
-  const srtla = key && srtlaStatus.enabled && srtlaStatus.port ? srtlaEndpointFromStreamKey(serverHost, srtlaStatus.port, GUEST_APP_NAME, streamKey!) : null;
+  const srtUrl = key && srt.enabled && srt.port ? srtPublishUrlFromStreamKey(serverHost, srt.port, GUEST_APP_NAME, streamKey!, undefined, srtPassphrase) : null;
+  const srtla = key && srtlaStatus.enabled && srtlaStatus.port ? srtlaEndpointFromStreamKey(serverHost, srtlaStatus.port, GUEST_APP_NAME, streamKey!, srtPassphrase) : null;
   return { profileId, slot, serverUrl, streamKey, fullUrl: streamKey ? `${serverUrl}/${streamKey}` : null, srtUrl, srt, srtla, srtlaStatus };
 }
 

@@ -18,6 +18,7 @@ import { useApi } from '../../state/hooks';
 import { useProfileContext } from '../../state/profile';
 import { FEED_LABEL } from '../destinations/destination-form';
 import { ObsWebhookCard } from './ObsWebhookCard'; // Relay Pro §3
+import { SrtEncryptionCard } from './SrtEncryptionCard';
 
 /** Recommended OBS encoder settings per feed (the app relays without re-encoding). */
 export const ENCODER_ROWS: { setting: string; landscape: string; vertical: string }[] = [
@@ -76,6 +77,7 @@ export function ObsTab() {
         rotating={rotating}
         onRotate={rotate}
       />
+      <SrtEncryptionCard />
       <ObsWebhookCard profileId={profileId} profileName={current?.name ?? null} />
       <div className="settings-grid">
         <Card title="Main output (landscape)" subtitle="OBS → Settings → Stream">
@@ -178,8 +180,9 @@ export function IngestCard({ info, profile, profileCount, rotating, onRotate }: 
           {info.srt?.enabled ? (
             <>
               <p className="small muted">
-                Instead of RTMP, OBS can send over SRT for less delay: Settings → Stream → Service <em>Custom…</em> → Server = the SRT address
-                below, and leave <em>Stream Key</em> empty (the key is inside the address).
+                Instead of RTMP, OBS can send over SRT for less delay, and from outside your network: Settings → Stream → Service{' '}
+                <em>Custom…</em> → Server = the SRT address below, and leave <em>Stream Key</em> empty (the key
+                {info.srt.encrypted ? ' and the SRT passphrase are' : ' is'} inside the address).
               </p>
               {info.feeds.map((f) =>
                 f.srtUrl ? <CopyField key={f.feed} label={`SRT server (${FEED_LABEL[f.feed].toLowerCase()})`} value={f.srtUrl} secret /> : null,
@@ -195,7 +198,7 @@ export function IngestCard({ info, profile, profileCount, rotating, onRotate }: 
           {info.srtlaStatus?.enabled ? (
             <>
               {info.feeds.map((f) => (f.srtla ? <SrtlaFields key={f.feed} label={FEED_LABEL[f.feed].toLowerCase()} endpoint={f.srtla} /> : null))}
-              <SrtlaSteps status={info.srtlaStatus} />
+              <SrtlaSteps status={info.srtlaStatus} encrypted={info.srt?.encrypted === true} />
             </>
           ) : (
             <SrtlaUnavailable status={info.srtlaStatus} />
@@ -206,8 +209,9 @@ export function IngestCard({ info, profile, profileCount, rotating, onRotate }: 
           keys (main output and Aitum Vertical) for you.
         </p>
         <div className="alert alert-warn">
-          <strong>Never port-forward 1935.</strong> RTMP from OBS is meant for your local network only (or a VPN). Only the web
-          port belongs on the internet.
+          <strong>Never port-forward 1935.</strong> RTMP from OBS is for your local network only. OBS somewhere else sends over SRT:
+          forward UDP {info.srt?.port ?? 8890} (and UDP {info.srtlaStatus?.port ?? 5000} for SRTLA) only, with SRT encryption on. The web UI
+          and the apps go through Remote access (Cloudflare tunnel).
         </div>
       </div>
     </Card>

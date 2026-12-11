@@ -58,14 +58,14 @@ export function ingestText(name: string, info: GuestIngestInfo): string | null {
   const lines = [`CTD Relay guest feed: ${name}`, `Server: ${info.serverUrl}`, `Stream key: ${info.streamKey}`, `Full URL (Larix and other one-field apps): ${info.fullUrl}`];
   if (info.srtUrl) {
     lines.push(
-      `Lower delay, SRT (OBS: Settings → Stream → Service "Custom…" → Server = this, Stream Key empty): ${info.srtUrl}`,
+      `Lower delay, SRT (OBS: Settings → Stream → Service "Custom…" → Server = this, Stream Key empty${info.srt?.encrypted ? '; it carries the SRT passphrase' : ''}): ${info.srtUrl}`,
       `(latency= is in microseconds: ${srtLatencyParam(info.srt?.latencyMs ?? SRT_LATENCY_DEFAULT_MS)} suits the internet and can go lower on a good link; on the same LAN as Relay ${srtLatencyParam(info.srt?.lanLatencyMs ?? SRT_LATENCY_LAN_MS)} is enough.)`,
     );
   }
   if (info.srtla) {
     lines.push(
       `Bonded cellular, SRTLA (Moblin: Settings → Streams → URL): ${info.srtla.url}`,
-      `(BELABOX, manual relay server: SRTLA receiver address ${info.srtla.host}, port ${info.srtla.port} UDP, SRT streamid ${info.srtla.streamId})`,
+      `(BELABOX, manual relay server: SRTLA receiver address ${info.srtla.host}, port ${info.srtla.port} UDP, SRT streamid ${info.srtla.streamId}${info.srtla.passphrase ? `, SRT passphrase ${info.srtla.passphrase}` : ''})`,
     );
   }
   lines.push('Video: H.264, Audio: AAC, keyframe every 2 s, CBR.');
