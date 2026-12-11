@@ -2,6 +2,25 @@
 
 Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships to a TrueNAS install has a runbook in `docs/RELEASE-*.md` (backup, update, verify, rollback).
 
+## Unreleased (Relay Pro)
+
+API revision **1.21**. No database change.
+
+### Added
+- **OBS uplink: OBS never has a port opened.** The CTD OBS plugin can connect out to Relay and keep
+  one WebSocket open (`GET /api/v1/apps/{appId}/obs/uplink`, `obs:write`; docs/API.md §12.3). Relay
+  then reaches OBS through it for CTD Live mobile and Test connection, with OBS on any network:
+  - one uplink carries several obs-websocket sessions at once (`<channel> <payload>` text frames);
+  - the plugin answers OBS's password challenge on the OBS computer, so the password never reaches Relay;
+  - a connected uplink is used first; dialling OBS on the LAN stays as the fallback;
+  - it works through a forwarded 443, the Cloudflare tunnel and, on the LAN, the plain-HTTP port.
+- Settings → API → **OBS on your computer** says "Connected from OBS, no port needed" while a plugin's
+  uplink is up, and Test connection says which way it reached OBS.
+- `PUT /api/v1/apps/{appId}/obs-websocket`: `password: null` takes back a password the plugin shared;
+  the answer says whether the app's uplink is connected.
+
+The plugin side is in the CTD OBS repo.
+
 ## 0.2.120 (2026-11-29)
 
 **Low-delay Pull link settings for OBS.** Includes everything in 0.2.110 (SRTLA, not tagged on its own). API revision **1.19** (unchanged). No database change. Runbook: [docs/RELEASE-v0.2.120.md](docs/RELEASE-v0.2.120.md).

@@ -68,6 +68,23 @@ Rules that keep the three in step:
 - Additive only within `apiVersion` 1: new fields and kinds are fine, renaming or removing one is a
   v2 change.
 
+## OBS uplink contract (v1.21, Relay Pro)
+
+The CTD OBS plugin connects out to Relay and Relay reaches OBS through that connection, so OBS never
+has a port opened. Wire format, auth, reconnect rules and tests: [API.md §12.3](API.md). Who does what:
+
+| Link | Role | Does |
+|---|---|---|
+| **Relay** (`server/src/api/obs-uplink.ts`, route in `v1-obs-socket.ts`, used by `obs-relay.ts`) | Server | Accepts `GET /api/v1/apps/{appId}/obs/uplink` (`obs:write`, the app's own token, subprotocol `ctd-obs-uplink.1`); one uplink per app id; opens a channel per obs-websocket session (`open`/`close` on channel 0); prefers a connected uplink over dialling OBS for phones and Test connection; strips `authentication` from OBS's Hello; pings every 10 s, drops after 30 s silent; never stores anything for it (in memory only) |
+| **CTD OBS plugin** (CTD OBS repo, its owner) | Client | Dials out and keeps the uplink open with backoff; per channel connects to OBS on 127.0.0.1, answers OBS's challenge with the password from OBS's own config, passes every other message unchanged; stops sending its password in `PUT …/obs-websocket` |
+| **CTD Live mobile** | Unchanged | `/api/v1/obs/socket` as before; can't tell uplink from dial-in |
+
+Rules: obs-websocket messages are never rewritten inside a channel except the plugin's
+`authentication` on the first Identify and the removal of the Hello's challenge; new control `op`s
+are additive (unknown ones are ignored on both sides); a new framing gets a new subprotocol name.
+`ObsRelayStatus.via` / `.uplinks` and `ObsRelayTestResult.via` / `.uplink` in `shared/api.ts` are
+the admin UI's view of it (additive).
+
 ## Storage conventions
 
 - **Settings** (`repos.settings`, JSON): `'app'` → `Partial<AppSettings>`; `'session.title'` → string; `'session.autoGoLive'` → boolean (default `true`); `'session.testMode'` → boolean (default `false`, changeable only while offline); `'tls.acme'` → `{ identifier, failures, nextAttemptAt, lastError }` (Let's Encrypt backoff, survives restarts); `'assets.limits'` → `Partial<BlobLimits>` (v1.9: overrides the blob size limits, quota and revision count; read on every upload; defaults < `ASSETS_QUOTA_BYTES` < this setting); `'instagram.chatPack'` → `{ override, updatedAt, updatedBy }` (the operator's override of the Instagram chat reader's selector pack, `platforms/instagram/chat-pack.ts`; loaded at start-up and validated again, an invalid one is ignored); `'reports'` → `ReportSettings` (`shared/reports.ts`: `{ recording, audience, retentionDays }`, defaults on / on / 365 days, `retentionDays: 0` = keep all; docs/REPORTS.md). `'transcode'` → `{ enabled: boolean, maxWorkers: number }` (default `{ enabled: false, maxWorkers: 2 }`): the server-wide transcoding switch, read every time a push starts (docs/TRANSCODING.md §0). `'studio.internalToken'` → `{ tokenId }` (Relay Pro §3: which API token is the built-in "Relay Pro Studio (built in)" one; written by `server/src/studio/internal-link.ts`, its secret only in `DATA_DIR/overlay-config/relay-internal.token`). `'transcode.profile.<destinationId>'` → `TranscodeProfile` (one row per destination with a transcoding profile, written only by `destinations-repo.ts`; a settings row rather than a column so the schema stays v4 and 0.2.70 still opens the database).

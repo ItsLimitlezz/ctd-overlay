@@ -1187,9 +1187,13 @@ export function PhoneConnectCard({
 // OBS on your computer (the phone's OBS socket relay)
 // ---------------------------------------------------------------------------
 
-/** "Connected to OBS 31.1.2 (WebSocket 5.6.2) at 10.20.30.40:4455." */
+/**
+ * "Connected to OBS 31.1.2 (WebSocket 5.6.2) at 192.0.2.40:4455." or, over the OBS uplink,
+ * "Connected to OBS 31.1.2 (WebSocket 5.6.2) through Studio PC (connected from OBS, no port needed)."
+ */
 export function obsTestText(r: Extract<ObsRelayTestResult, { ok: true }>): string {
   const what = [r.obsVersion ? `OBS ${r.obsVersion}` : 'OBS', r.obsWebSocketVersion ? `(WebSocket ${r.obsWebSocketVersion})` : null].filter(Boolean).join(' ');
+  if (r.via === 'uplink') return `Connected to ${what} through ${r.uplink?.name ?? 'the CTD OBS plugin'} (connected from OBS, no port needed).`;
   return `Connected to ${what} at ${r.host}:${r.port}.`;
 }
 
@@ -1248,7 +1252,7 @@ export function ObsRelayCard() {
   };
 
   return (
-    <Card title="OBS on your computer" subtitle="CTD Live mobile controls OBS through CTD Relay, from anywhere: Relay connects to OBS on your network.">
+    <Card title="OBS on your computer" subtitle="CTD Live mobile controls OBS through CTD Relay, from anywhere.">
       {!s ? (
         res.error ? (
           <EmptyState
@@ -1267,6 +1271,24 @@ export function ObsRelayCard() {
         )
       ) : (
         <form className="stack" onSubmit={save}>
+          {s.via === 'uplink' && s.uplinks[0] ? (
+            <div className="alert alert-success" role="status">
+              <strong>Connected from OBS, no port needed.</strong> {s.uplinks[0].name} (the CTD OBS plugin) keeps a connection open to
+              Relay since {formatDateTime(s.uplinks[0].connectedAt)}, and phones reach OBS through it. OBS's password stays on the OBS
+              computer.
+              {s.uplinks.length > 1 && ` ${s.uplinks.length} OBS computers are connected; each profile uses its own.`}
+            </div>
+          ) : s.via === 'dial' ? (
+            <p className="small">
+              Relay connects to OBS on your network (port {s.port} on the OBS computer). Update the CTD OBS plugin and it connects from
+              OBS instead: no port, and OBS can be on any network.
+            </p>
+          ) : null}
+          {s.via === 'uplink' && (
+            <p className="muted small">
+              The address below is only a fallback for when the plugin isn't connected, and works only with OBS on Relay's network.
+            </p>
+          )}
           {s.reportedBy ? (
             <div className="alert alert-success" role="status">
               Filled in by <strong>{s.reportedBy.name}</strong> (the CTD OBS plugin), {formatDateTime(s.reportedBy.at)}. It keeps the

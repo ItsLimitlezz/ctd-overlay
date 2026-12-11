@@ -2,6 +2,9 @@
 // - GET /api/v1/obs/socket (WebSocket, obs:control): the relay CTD Live mobile connects to from anywhere.
 // - PUT /api/v1/apps/{appId}/obs-websocket (obs:write): the CTD OBS plugin reports OBS's WebSocket
 //   settings (on, port, password, its LAN address) so nobody has to type them into Relay.
+// - GET /api/v1/apps/{appId}/obs/uplink (WebSocket, obs:write; Relay Pro): the OBS uplink the CTD
+//   OBS plugin dials out to and keeps open (obs-uplink.ts, docs/API.md §12.3). Relay reaches OBS
+//   through it first, and never connects to the OBS computer.
 
 import net from 'node:net';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -10,6 +13,7 @@ import { classifyIp, normalizeIp } from '../tls/public-ip.js';
 import { params, sendProblem } from './http.js';
 import { APP_ID_RE } from './hub.js';
 import { MAX_SOCKETS_PER_TOKEN, obsRelayFor } from './obs-relay.js';
+import { OBS_UPLINK_SUBPROTOCOL } from './obs-uplink.js';
 import type { V1Context } from './v1.js';
 
 const ObsWebSocketBody = z.strictObject({
@@ -46,6 +50,35 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
 
   app.get('/obs/socket', { websocket: true, preHandler: [ctx.requireToken('obs:control'), socketSlot] }, (socket, req) => {
     relay.accept(socket, ctx.authOf(req).token, req.ip ?? null);
+  });
+
+  // The plugin's own app, registered by this very token (like PUT …/obs-websocket and POST …/events).
+  // Only the token decides: where the request comes from (LAN, loopback, the tunnel) grants nothing.
+  const ownApp = async (req: FastifyRequest, reply: FastifyReply) => {
+    const { token } = ctx.authOf(req);
+    const id = params(req).appId;
+    if (typeof id !== 'string' || !APP_ID_RE.test(id)) return sendProblem(reply, 400, 'invalid', 'App id: [a-z0-9-], 1 to 40 characters');
+    const appRecord = services.apps.get(id);
+    if (!appRecord) return sendProblem(reply, 404, 'not_found', `No app is registered as "${id}": register it first (PUT /api/v1/apps/${id}).`);
+    if (appRecord.tokenId !== token.id) return sendProblem(reply, 409, 'app_owned', `"${id}" was registered by another token.`);
+  };
+  const uplinkProtocol = async (req: FastifyRequest, reply: FastifyReply) => {
+    const offered = String(req.headers['sec-websocket-protocol'] ?? '')
+      .split(',')
+      .map((p) => p.trim());
+    if (!offered.includes(OBS_UPLINK_SUBPROTOCOL)) {
+      return sendProblem(reply, 400, 'invalid', `Open the uplink as a WebSocket with subprotocol ${OBS_UPLINK_SUBPROTOCOL} (docs/API.md §12.3).`);
+    }
+  };
+
+  app.get('/apps/:appId/obs/uplink', { websocket: true, preHandler: [ctx.requireToken('obs:write'), ownApp, uplinkProtocol] }, (socket, req) => {
+    const { token } = ctx.authOf(req);
+    const appRecord = services.apps.get(String(params(req).appId));
+    if (!appRecord || appRecord.tokenId !== token.id) {
+      socket.close(4301, 'This app was removed from CTD Relay.');
+      return;
+    }
+    relay.uplinks.accept(socket, { appId: appRecord.id, tokenId: token.id, name: appRecord.name, profileId: appRecord.profileId ?? null });
   });
 
   app.put('/apps/:appId/obs-websocket', { preHandler: ctx.requireToken('obs:write'), bodyLimit: 4096 }, async (req, reply) => {
@@ -85,7 +118,7 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     const status = await relay.status();
     return reply
       .header('cache-control', 'no-store')
-      .send({ host: status.host ?? host, port: status.port, hasPassword: status.hasPassword, manualHost: status.host !== null });
+      .send({ host: status.host ?? host, port: status.port, hasPassword: status.hasPassword, manualHost: status.host !== null, uplink: relay.uplinks.get(id) !== null });
   });
 
   app.addHook('preClose', async () => {

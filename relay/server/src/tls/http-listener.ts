@@ -190,10 +190,14 @@ export function isLanPath(url: string | undefined): boolean {
   return path === '/api/v1' || path.startsWith('/api/v1/') || path === '/dock' || path.startsWith('/dock/') || path.startsWith('/overlay/');
 }
 
-/** WebSocket upgrades LAN clients may make over plain HTTP: the chat overlay feed and the OBS socket relay. */
+/**
+ * WebSocket upgrades LAN clients may make over plain HTTP: the chat overlay feed, the OBS socket
+ * relay and the CTD OBS plugin's OBS uplink (a plugin on the LAN uses the plain-HTTP API already).
+ * Plain HTTP is only transport: the uplink still needs the plugin's token, like every /api/v1 route.
+ */
 export function isLanUpgradePath(url: string | undefined): boolean {
   const path = lanPath(url);
-  return path === '/overlay/ws' || path === '/api/v1/obs/socket';
+  return path === '/overlay/ws' || path === '/api/v1/obs/socket' || (path !== null && /^\/api\/v1\/apps\/[a-z0-9-]{1,40}\/obs\/uplink$/.test(path));
 }
 
 export interface HttpListener {

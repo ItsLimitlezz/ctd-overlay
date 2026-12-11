@@ -78,6 +78,10 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   `POST /api/v1/hooks/obs/<secret>` with `{ "recording": true }` or `{ "streaming": false }`,
   a secret per profile, made and revoked in Settings.
 - The Relay app list and the Live page show one product, not two apps.
+- OBS never has a port opened: the CTD OBS plugin dials out (OBS uplink, API §12.3); the plugin side lives in the CTD OBS repo and needs its owner.
+  - **Relay side built** (branch `rp/obs-uplink`): `GET /api/v1/apps/{appId}/obs/uplink`
+    (`obs:write`, `relay/server/src/api/obs-uplink.ts`), preferred over dialling OBS for the phone's
+    OBS socket relay and Test connection; dialling stays as the fallback. API 1.21.
 - **Status (branch `rp/s3-one-connection`): built and tested; the app list / Live page wording is
   not done.**
   - Relay: `relay/server/src/studio/internal-link.ts`. At startup (main.ts, after listen) Relay

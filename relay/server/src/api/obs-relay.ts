@@ -1,12 +1,17 @@
 // OBS socket relay (docs/API.md §12, docs/LIVE-MOBILE-INTEGRATION.md): CTD Live mobile controls OBS
 // from anywhere — the same Wi-Fi or mobile data — through Relay instead of reaching OBS directly.
 //
+//   uplink (preferred, Relay Pro; obs-uplink.ts, docs/API.md §12.3):
+//   phone ──wss /api/v1/obs/socket + token──▶ Relay ◀──uplink── CTD OBS plugin ──▶ OBS 127.0.0.1:4455
+//   dial-in (fallback, OBS on Relay's LAN):
 //   phone ──wss /api/v1/obs/socket + token──▶ Relay ──ws + OBS's password──▶ OBS :4455 (LAN)
 //
-// The phone signs in with its token (scope obs:control) before the upgrade. Relay then opens OBS's
-// WebSocket with OBS's password, which never leaves the server, and passes obs-websocket 5 through
+// The phone signs in with its token (scope obs:control) before the upgrade. When the CTD OBS plugin
+// keeps an uplink open, Relay opens a session over it and the plugin answers OBS's challenge on the
+// OBS computer (the password never leaves it). Otherwise Relay opens OBS's WebSocket itself with
+// OBS's password, which never leaves the server. Either way obs-websocket 5 passes through
 // unchanged both ways. The only edits: the Hello the phone gets has no authentication challenge,
-// and Relay answers OBS's challenge when it forwards the phone's Identify.
+// and (dial-in only) Relay answers OBS's challenge when it forwards the phone's Identify.
 
 import crypto from 'node:crypto';
 import type { Logger } from 'pino';
@@ -14,6 +19,7 @@ import WebSocket, { type RawData } from 'ws';
 import type { ObsRelayStatus, ObsRelayTestResult } from '../../../shared/api.js';
 import { DEFAULT_PROFILE_ID, type ApiTokenInfo } from '../../../shared/types.js';
 import type { AppServices } from '../services.js';
+import { ObsUplinks, type ObsUplink } from './obs-uplink.js';
 
 export const OBS_SUBPROTOCOL = 'obswebsocket.json';
 export const DEFAULT_OBS_PORT = 4455;
@@ -59,6 +65,7 @@ const NEEDS_PASSWORD_TEXT = 'OBS asks for a password: enter it in CTD Relay, Set
 const OBS_CLOSED_TEXT = 'OBS closed the connection (OBS quit or restarted).';
 const IDENTIFY_TIMEOUT_TEXT = "OBS didn't answer CTD Relay in time.";
 const REVOKED_TEXT = 'This phone was disconnected in CTD Relay. Scan a new code.';
+const UPLINK_AUTH_FAILED_TEXT = "OBS rejected the CTD OBS plugin's sign-in: check OBS's WebSocket password, then restart OBS.";
 const RESTARTING_TEXT = 'CTD Relay is restarting.';
 
 const OP = { hello: 0, identify: 1, identified: 2, request: 6, requestResponse: 7 } as const;
@@ -116,6 +123,23 @@ export interface ObsTarget {
   port: number;
   password: string | null;
 }
+
+/**
+ * OBS's end of a relayed session: a ws WebSocket to OBS (dial-in) or a channel on the plugin's
+ * uplink (obs-uplink.ts UplinkChannel), which has the same surface.
+ */
+export interface ObsSocket {
+  readonly readyState: number;
+  send(data: RawData | string, opts?: { binary?: boolean }): void;
+  close(code?: number): void;
+  terminate(): void;
+  ping(): void;
+  on(event: string, listener: (...args: any[]) => void): unknown;
+  off(event: string, listener: (...args: any[]) => void): unknown;
+}
+
+/** How a session reaches OBS: over the plugin's uplink, or by dialling OBS's address. */
+export type ObsRoute = { via: 'uplink'; uplink: ObsUplink } | { via: 'dial'; target: ObsTarget };
 
 export class ObsRelayError extends Error {
   constructor(
@@ -230,12 +254,23 @@ export interface ObsRelayDeps {
   now?: () => number;
   maintenanceIntervalMs?: number;
   idleTimeoutMs?: number;
+  /** Uplink liveness (tests shorten them): ping interval, silence before it is dropped, hello deadline. */
+  uplinkPingIntervalMs?: number;
+  uplinkTimeoutMs?: number;
+  uplinkHelloTimeoutMs?: number;
+}
+
+/** An error carrying a close code (ObsRelayError, or the uplink's channel errors). */
+function asRelayError(err: unknown): ObsRelayError | null {
+  if (err instanceof ObsRelayError) return err;
+  const code = (err as { closeCode?: unknown } | null)?.closeCode;
+  return err instanceof Error && typeof code === 'number' ? new ObsRelayError(code, err.message) : null;
 }
 
 interface Session {
   tokenId: string;
   phone: WebSocket;
-  obs: WebSocket | null;
+  obs: ObsSocket | null;
   phoneSeenAt: number;
   obsSeenAt: number;
   finish(code: number, reason: string): void;
@@ -249,6 +284,8 @@ export class ObsRelay {
   private readonly now: () => number;
   private readonly idleTimeoutMs: number;
   private readonly timer: NodeJS.Timeout;
+  /** The CTD OBS plugins' uplinks (obs-uplink.ts): preferred over dialling OBS. */
+  readonly uplinks: ObsUplinks;
 
   /** OBS connections (profile:feed:since) whose publisher address was already looked up. */
   private readonly seenFeeds = new Set<string>();
@@ -264,6 +301,13 @@ export class ObsRelay {
     this.idleTimeoutMs = deps.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
     this.timer = setInterval(() => this.maintain(), deps.maintenanceIntervalMs ?? MAINTENANCE_INTERVAL_MS);
     this.timer.unref();
+    this.uplinks = new ObsUplinks({
+      log: this.log.child({ part: 'uplink' }),
+      now: this.now,
+      ...(deps.uplinkPingIntervalMs !== undefined ? { pingIntervalMs: deps.uplinkPingIntervalMs } : {}),
+      ...(deps.uplinkTimeoutMs !== undefined ? { timeoutMs: deps.uplinkTimeoutMs } : {}),
+      ...(deps.uplinkHelloTimeoutMs !== undefined ? { helloTimeoutMs: deps.uplinkHelloTimeoutMs } : {}),
+    });
     // Remember where OBS streams from whenever a feed comes online, so a phone that connects later,
     // while OBS isn't streaming, still finds it ("stream to Relay once").
     services.bus?.on('feed', (state) => {
@@ -277,6 +321,9 @@ export class ObsRelay {
     // An app removed (DELETE /apps/{id}, token revoked) or taken over by another token: drop its share now.
     services.bus?.on('apps-changed', () => {
       void this.dropStaleShare().catch((err: unknown) => this.log.warn({ err }, 'obs relay: dropping a stale OBS share failed'));
+      // An uplink counts only while its app is registered to the token that opened it.
+      const apps = this.services.apps;
+      if (apps) this.uplinks.revalidate((o) => apps.get(o.appId)?.tokenId !== o.tokenId);
     });
   }
 
@@ -342,6 +389,12 @@ export class ObsRelay {
   async status(): Promise<ObsRelayStatus> {
     const s = this.settings();
     const plugin = this.activePlugin(s);
+    let via: ObsRelayStatus['via'] = null;
+    try {
+      via = (await this.route(null))?.via ?? null;
+    } catch {
+      via = null; // the plugin says sharing is off
+    }
     return {
       host: s.host,
       port: s.port,
@@ -350,6 +403,8 @@ export class ObsRelay {
       sessions: this.sessions.size,
       reportedBy: plugin ? { appId: plugin.appId, name: plugin.name, at: plugin.at } : null,
       serverEnabled: plugin ? plugin.enabled : null,
+      via,
+      uplinks: this.uplinks.list().map((u) => u.info()),
     };
   }
 
@@ -403,6 +458,11 @@ export class ObsRelay {
       await this.secrets().set(PASSWORD_KEY, r.password);
       passwordFrom = 'plugin';
       if (r.password !== saved) changed.push('password');
+    } else if (r.password === null && pluginPassword && saved !== null) {
+      // A plugin with the uplink answers OBS's challenge itself: it takes back a password it shared.
+      await this.secrets().delete(PASSWORD_KEY);
+      passwordFrom = 'manual';
+      changed.push('password forgotten');
     }
     this.services.repos.settings.set(OBS_RELAY_SETTINGS_KEY, {
       ...s,
@@ -448,36 +508,65 @@ export class ObsRelay {
     return host ? { host, port: s.port, password } : null;
   }
 
+  /**
+   * How a session for `profileId` reaches OBS: the CTD OBS plugin's uplink when one is connected
+   * (it wins over any address, typed or detected), else dialling OBS (target()). Null = neither.
+   */
+  async route(profileId: string | null): Promise<ObsRoute | null> {
+    const uplink = this.uplinks.pick(profileId);
+    if (uplink) return { via: 'uplink', uplink };
+    const target = await this.target(profileId);
+    return target ? { via: 'dial', target } : null;
+  }
+
+  /** Open OBS for a session along `route`: OBS's socket (or the uplink channel) and its Hello. */
+  private async open(route: ObsRoute): Promise<{ socket: ObsSocket; hello: ObsMessage; password: string | null }> {
+    if (route.via === 'uplink') {
+      try {
+        const opened = await route.uplink.openChannel(this.timeoutMs);
+        // The plugin answers OBS's challenge: Relay holds no password for this session.
+        return { ...opened, password: null };
+      } catch (err) {
+        throw asRelayError(err) ?? err;
+      }
+    }
+    const opened = await openObs(route.target, this.create, this.timeoutMs);
+    return { ...opened, password: route.target.password };
+  }
+
   /** Settings → API "Test": connect to OBS as the relay would and ask for its version. */
   async test(): Promise<ObsRelayTestResult> {
     const port = this.settings().port;
-    let target: ObsTarget | null;
+    let route: ObsRoute | null;
     try {
-      target = await this.target(null);
+      route = await this.route(null);
     } catch (err) {
-      return { ok: false, host: null, port, error: err instanceof Error ? err.message : String(err) };
+      return { ok: false, via: null, host: null, port, error: err instanceof Error ? err.message : String(err) };
     }
-    if (!target) return { ok: false, host: null, port, error: NOT_CONFIGURED_TEXT };
-    let socket: WebSocket | null = null;
+    if (!route) return { ok: false, via: null, host: null, port, error: NOT_CONFIGURED_TEXT };
+    const where =
+      route.via === 'uplink'
+        ? { via: 'uplink' as const, host: null, port: null, uplink: { appId: route.uplink.owner.appId, name: route.uplink.owner.name } }
+        : { via: 'dial' as const, host: route.target.host, port: route.target.port, uplink: null };
+    let socket: ObsSocket | null = null;
     try {
-      const opened = await openObs(target, this.create, this.timeoutMs);
+      const opened = await this.open(route);
       socket = opened.socket;
-      const version = await this.getVersion(opened.socket, opened.hello, target.password);
+      const version = await this.getVersion(opened.socket, opened.hello, opened.password, route.via);
       return {
         ok: true,
-        host: target.host,
-        port: target.port,
+        ...where,
         obsVersion: str(version.obsVersion),
         obsWebSocketVersion: str(version.obsWebSocketVersion) ?? str(opened.hello.d.obsWebSocketVersion),
       };
     } catch (err) {
-      return { ok: false, host: target.host, port: target.port, error: err instanceof Error ? err.message : String(err) };
+      return { ok: false, via: where.via, host: where.host, port: where.port ?? port, error: err instanceof Error ? err.message : String(err) };
     } finally {
       socket?.close(1000);
     }
   }
 
-  private getVersion(socket: WebSocket, hello: ObsMessage, password: string | null): Promise<Record<string, unknown>> {
+  private getVersion(socket: ObsSocket, hello: ObsMessage, password: string | null, via: ObsRoute['via']): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       const done = (err: Error | null, value?: Record<string, unknown>) => {
         clearTimeout(timer);
@@ -495,7 +584,10 @@ export class ObsRelay {
           done(null, data && typeof data === 'object' ? (data as Record<string, unknown>) : {});
         }
       };
-      const onClose = (code: number) => done(new ObsRelayError(code, code === 4009 ? AUTH_FAILED_TEXT : OBS_CLOSED_TEXT));
+      const onClose = (code: number, reason?: Buffer) => {
+        const text = code === 4009 ? (via === 'uplink' ? UPLINK_AUTH_FAILED_TEXT : AUTH_FAILED_TEXT) : reason?.toString('utf8') || OBS_CLOSED_TEXT;
+        done(new ObsRelayError(code, text));
+      };
       const timer = setTimeout(() => done(new ObsRelayError(OBS_RELAY_CLOSE.unreachable, IDENTIFY_TIMEOUT_TEXT)), this.timeoutMs);
       socket.on('message', onMessage);
       socket.on('close', onClose);
@@ -518,11 +610,14 @@ export class ObsRelay {
   /** The token was revoked: close its phones now. */
   disconnectToken(tokenId: string): void {
     for (const s of [...this.sessions]) if (s.tokenId === tokenId) s.finish(OBS_RELAY_CLOSE.revoked, REVOKED_TEXT);
+    // A plugin's uplink opened with that token goes too (its phones are told OBS went away).
+    this.uplinks.revalidate((o) => o.tokenId === tokenId);
   }
 
   /** Shutdown: phones reconnect after the restart. */
   closeAll(): void {
     for (const s of [...this.sessions]) s.finish(OBS_RELAY_CLOSE.restarting, RESTARTING_TEXT);
+    this.uplinks.closeAll();
   }
 
   /** A phone opened /obs/socket with a valid token (checked by the route). */
@@ -530,6 +625,7 @@ export class ObsRelay {
     const log = this.log.child({ tokenId: token.id, ip });
     // connecting: reaching OBS · hello: the phone has OBS's Hello · identifying: Identify sent to OBS · open: relaying
     let phase: 'connecting' | 'hello' | 'identifying' | 'open' | 'closed' = 'connecting';
+    let via: ObsRoute['via'] | null = null;
     let hello: ObsMessage | null = null;
     let password: string | null = null;
     let identifyTimer: NodeJS.Timeout | null = null;
@@ -599,13 +695,13 @@ export class ObsRelay {
       obs.send(identify);
     });
 
-    const wire = (obs: WebSocket) => {
+    const wire = (obs: ObsSocket) => {
       obs.on('pong', () => {
         session.obsSeenAt = this.now();
       });
       // One handler for the whole session, so frames OBS sends right behind Identified (in the same
       // TCP read) are forwarded in order, never dropped.
-      obs.on('message', (data, isBinary) => {
+      obs.on('message', (data: RawData, isBinary: boolean) => {
         session.obsSeenAt = this.now();
         if (phase === 'open') {
           toPhone(data, isBinary);
@@ -619,9 +715,9 @@ export class ObsRelay {
           toPhone(data, isBinary);
         }
       });
-      obs.on('close', (code, reasonBuf) => {
+      obs.on('close', (code: number, reasonBuf: Buffer) => {
         if (phase === 'identifying' && code === 4009) {
-          session.finish(OBS_RELAY_CLOSE.authFailed, AUTH_FAILED_TEXT);
+          session.finish(OBS_RELAY_CLOSE.authFailed, via === 'uplink' ? UPLINK_AUTH_FAILED_TEXT : AUTH_FAILED_TEXT);
           return;
         }
         const reason = reasonBuf.toString('utf8');
@@ -633,13 +729,14 @@ export class ObsRelay {
     // A function, not `phase === 'closed'` inline: the phone can leave while we await.
     const closed = (): boolean => phase === 'closed';
     void (async () => {
-      const target = await this.target(token.profileId ?? null);
+      const route = await this.route(token.profileId ?? null);
       if (closed()) return;
-      if (!target) {
+      if (!route) {
         session.finish(OBS_RELAY_CLOSE.notConfigured, NOT_CONFIGURED_TEXT);
         return;
       }
-      const opened = await openObs(target, this.create, this.timeoutMs);
+      via = route.via;
+      const opened = await this.open(route);
       if (closed()) {
         opened.socket.terminate();
         return;
@@ -647,7 +744,8 @@ export class ObsRelay {
       session.obs = opened.socket;
       session.obsSeenAt = this.now();
       hello = opened.hello;
-      password = target.password;
+      password = opened.password;
+      log.info({ via }, 'phone reaching OBS');
       wire(opened.socket);
       // The phone gets OBS's own Hello, minus the challenge: its token already signed it in.
       const d = { ...opened.hello.d };
@@ -655,14 +753,29 @@ export class ObsRelay {
       phase = 'hello';
       phone.send(JSON.stringify({ op: OP.hello, d }));
     })().catch((err: unknown) => {
-      const e = err instanceof ObsRelayError ? err : new ObsRelayError(1011, 'Internal error');
-      if (!(err instanceof ObsRelayError)) log.error({ err }, 'OBS relay failed');
+      const known = asRelayError(err);
+      if (!known) log.error({ err }, 'OBS relay failed');
+      const e = known ?? new ObsRelayError(1011, 'Internal error');
       session.finish(e.closeCode, e.message);
     });
   }
 
   /** Pings, idle sockets, revoked tokens. */
   private maintain(): void {
+    if (this.uplinks.list().length > 0) {
+      // An uplink's token revoked (or stripped of obs:write) outside Settings → API: drop it.
+      try {
+        const writers = new Set(
+          this.services.repos.apiTokens
+            .list()
+            .filter((tk) => tk.scopes.includes('obs:write'))
+            .map((tk) => tk.id),
+        );
+        this.uplinks.revalidate((o) => !writers.has(o.tokenId));
+      } catch (err) {
+        this.log.warn({ err }, 'could not check the tokens of OBS uplinks');
+      }
+    }
     if (this.sessions.size === 0) return;
     const t = this.now();
     let valid: Set<string>;
