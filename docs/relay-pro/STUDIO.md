@@ -95,6 +95,10 @@ Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, 
 like): Relay's own secrets stay with Relay. More variables for Overlay are added in `main.ts`,
 in `studioChildEnv` (functions read at every start).
 
+Moving over from regular CTD Overlay: `relay-pro import` puts its `/data` in `$DATA_DIR/overlay`
+and its `/config` (with its master key) in `$DATA_DIR/overlay-config`, and makes its paired CTD
+Relay connection the built-in one ([MOVING-OVER.md](MOVING-OVER.md)).
+
 ## Ports
 
 | Port | What |

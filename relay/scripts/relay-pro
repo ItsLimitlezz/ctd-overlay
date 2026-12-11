@@ -1,0 +1,19 @@
+#!/bin/sh
+# Relay Pro's commands in its image (/usr/local/bin/relay-pro). Run them with Relay Pro stopped:
+#   docker run --rm -u 568:568 -v <new dataset>:/data -v <old dataset>:/old/relay:ro … <image> \
+#     relay-pro import --relay /old/relay --overlay /old/overlay --overlay-config /old/overlay-config --dry-run
+# docs/relay-pro/MOVING-OVER.md (at the repository root).
+set -eu
+APP="${RELAY_PRO_APP:-/app}"
+case "${1:-}" in
+  import) shift; exec node "$APP/dist/server/src/import.js" "$@" ;;
+  cli) shift; exec node "$APP/dist/server/src/cli.js" "$@" ;;
+  start) shift; cd "$APP"; exec node dist/server/src/index.js "$@" ;;
+  *)
+    echo "Usage: relay-pro import [--relay DIR] [--overlay DIR --overlay-config DIR] [--dry-run] [--force] [--live] [--verbose]" >&2
+    echo "       relay-pro cli list-users | reset-password <username>" >&2
+    echo "       relay-pro start" >&2
+    echo "relay-pro import --help says more." >&2
+    exit 2
+    ;;
+esac
