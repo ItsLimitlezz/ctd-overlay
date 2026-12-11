@@ -3,13 +3,12 @@
 // Also "Connect a phone": the one-time QR code CTD Live mobile scans (the claim is POST /api/v1/connect/claim),
 // and "OBS on your computer": where the phone's OBS socket relay (/api/v1/obs/socket) finds OBS.
 
-import fs from 'node:fs';
 import net from 'node:net';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { ApiTokensResponse, ConnectOfferResponse, ConnectOfferStatus, CreateApiTokenResponse } from '../../../../shared/api.js';
 import { ADMIN_ONLY_SCOPES, API_SCOPES, type ApiScope } from '../../../../shared/types.js';
-import { LAN_HTTP_HOST_ENV, LAN_HTTP_PORT_ENV, LAN_HTTP_PORT_SETTING, accessInfo, localIPv4Addresses, parsePortOverride } from '../../api/access.js';
+import { LAN_HTTP_HOST_ENV, LAN_HTTP_PORT_ENV, LAN_HTTP_PORT_SETTING, accessInfo, inContainer, localIPv4Addresses, parsePortOverride } from '../../api/access.js';
 import { connectOffersFor, connectUri, qrSvg } from '../../api/connect.js';
 import { obsRelayFor } from '../../api/obs-relay.js';
 import { classifyIp } from '../../tls/public-ip.js';
@@ -82,19 +81,6 @@ export function profileLabel(services: Pick<AppServices, 'repos'>, profileId: st
   if (profileId === null) return 'every profile';
   const name = services.repos.profiles.get(profileId)?.name;
   return name ? `profile ${JSON.stringify(name)} (${profileId})` : `profile ${profileId}`;
-}
-
-let containerCache: boolean | null = null;
-/** Docker (/.dockerenv) or Podman (/run/.containerenv): this machine's addresses aren't the LAN's. */
-function inContainer(): boolean {
-  if (containerCache === null) {
-    try {
-      containerCache = fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv');
-    } catch {
-      containerCache = false;
-    }
-  }
-  return containerCache;
 }
 
 /** How apps reach the external API from where this request came (Settings → API; the OBS webhook's URLs). */

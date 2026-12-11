@@ -241,3 +241,18 @@ export function openDatabase(file: string): Db {
   }
   return db;
 }
+
+/**
+ * Closes the database at shutdown, once nothing writes any more: checkpoints the WAL into the file
+ * (TRUNCATE) and closes it, so a clean stop leaves app.db alone, without its -wal and -shm (Relay
+ * 0.2.120 and older never closed it; `relay-pro import` then found a -wal after every stop). Safe to
+ * call twice; a failed checkpoint (e.g. a reader elsewhere) still closes.
+ */
+export function closeDatabase(db: Db): void {
+  if (!db.isOpen) return;
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } finally {
+    db.close();
+  }
+}

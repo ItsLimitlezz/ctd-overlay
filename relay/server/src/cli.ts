@@ -16,6 +16,7 @@ const USAGE = `Usage:
 
 async function run(args: string[]): Promise<number> {
   const [command, username] = args;
+  process.umask(0o077); // a database it makes is owner-only, as the server makes it (main.ts)
   const config = loadConfig();
   const db = openDatabase(path.join(config.dataDir, 'app.db'));
   const repos = createRepos(db, createSecretBox(loadMasterKey(config)));

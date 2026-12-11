@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createSecretBox, MASTER_KEY_FILE } from '../security/secretbox.js';
-import { chmodQuiet, copyTree, formatBytes, ImportError, isInside, type Tree } from './files.js';
+import { chmodQuiet, copyTree, formatBytes, ImportError, isInside, SourceDbs, type Tree } from './files.js';
 import { applyOverlayLinks, findOverlayDir, inspectOverlay, loadOverlayModules, planOverlayLinks, type OverlayLinkPlan, type OverlaySource } from './overlay-side.js';
 import { BACKUP_PREFIX, inspectRelay, RELAY_DB, relaySchema, retireOldOverlayTokens, STUDIO_DIRS, type RelaySource, type RelayToken } from './relay-side.js';
 
@@ -38,7 +38,7 @@ export interface ImportOptions {
   overlayConfig?: string | undefined;
   dryRun?: boolean;
   force?: boolean;
-  /** Read databases that are in use (see files.ts). */
+  /** The old apps may still be running: read their databases through SQLite's locking (files.ts). */
   live?: boolean;
   /** Every file, not only a summary per folder. */
   verbose?: boolean;
@@ -83,13 +83,24 @@ function dirOf(p: string | undefined, flag: string): string | undefined {
 }
 
 /** What DATA_DIR holds now (not counting lost+found and a failed run's staging directory). */
-function targetEntries(dataDir: string): { data: string[]; stale: string[] } {
+function targetEntries(dataDir: string, ownStaging: string): { data: string[]; stale: string[] } {
   if (!fs.existsSync(dataDir)) return { data: [], stale: [] };
   const names = fs.readdirSync(dataDir).sort();
   return {
     data: names.filter((n) => !IGNORED.has(n) && !n.startsWith(STAGING_PREFIX)),
-    stale: names.filter((n) => n.startsWith(STAGING_PREFIX)),
+    stale: names.filter((n) => n.startsWith(STAGING_PREFIX) && n !== ownStaging),
   };
+}
+
+/** What was found beside a database: a -wal (or hot journal) left by an app, and how it is read. */
+function walLines(tree: Tree, live: boolean, indent: string): string[] {
+  return tree.entries
+    .filter((e) => e.kind === 'sqlite' && e.inUse)
+    .map((e) =>
+      live
+        ? `${indent}${e.rel}: a -wal is beside it (--live: read through SQLite's own locking, as the running app's database).`
+        : `${indent}${e.rel}: a -wal is beside it, left by an app that is stopped (CTD Relay 0.2.120 and older always leave one). It is copied with its -wal byte for byte into the import's own scratch directory and replayed and checked there; the old directory isn't touched.`,
+    );
 }
 
 /** Lines per top-level entry of a tree: "app.db  148 KB (SQLite, VACUUM INTO)", "blobs/  3 files, 2.1 MB". */
@@ -145,7 +156,6 @@ function chownTree(root: string, uid: number, gid: number): void {
 }
 
 export async function runImport(opts: ImportOptions): Promise<ImportResult> {
-  const env = opts.env ?? process.env;
   const now = opts.now ?? (() => new Date());
   const lines: string[] = [];
   const say = (line = ''): void => {
@@ -155,6 +165,46 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
   const dryRun = opts.dryRun === true;
   const live = opts.live === true;
   const dataDir = path.resolve(opts.dataDir);
+  const stagingName = `${STAGING_PREFIX}${stamp(now())}.partial`;
+  const staging = path.join(dataDir, stagingName);
+  const dataDirExisted = fs.existsSync(dataDir);
+  // A database with a -wal beside it is replayed in a copy (files.ts): in the staging directory, or
+  // for a dry run (which writes nothing into DATA_DIR) in a temporary directory. Removed afterwards.
+  const sources = new SourceDbs({ live, ...(dryRun ? {} : { scratch: () => path.join(staging, '.wal-replay') }) });
+  try {
+    return await importWith({ ...opts, dataDir }, { say, lines, now, dryRun, live, dataDir, staging, stagingName, sources });
+  } catch (err) {
+    if (!dryRun) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      if (!dataDirExisted) {
+        try {
+          fs.rmdirSync(dataDir); // made for the scratch directory only (never anything else: not recursive)
+        } catch {
+          /* not empty, or gone */
+        }
+      }
+    }
+    throw err;
+  } finally {
+    sources.dispose();
+  }
+}
+
+interface ImportRun {
+  say: (line?: string) => void;
+  lines: string[];
+  now: () => Date;
+  dryRun: boolean;
+  live: boolean;
+  dataDir: string;
+  staging: string;
+  stagingName: string;
+  sources: SourceDbs;
+}
+
+async function importWith(opts: ImportOptions, run: ImportRun): Promise<ImportResult> {
+  const { say, lines, now, dryRun, live, dataDir, staging, stagingName, sources } = run;
+  const env = opts.env ?? process.env;
 
   // ---- the arguments ----
   const relayDir = dirOf(opts.relay, '--relay');
@@ -162,12 +212,12 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
   const overlayConfig = dirOf(opts.overlayConfig, '--overlay-config');
   if (!relayDir && !overlayData) throw new ImportError('Nothing to import: give --relay (CTD Relay\'s /data) and/or --overlay with --overlay-config (CTD Overlay\'s /data and /config).');
   if (Boolean(overlayData) !== Boolean(overlayConfig)) throw new ImportError('--overlay and --overlay-config go together: Overlay\'s data and its master key (in its config directory) move as a pair.');
-  const sources: [string, string][] = [
+  const given: [string, string][] = [
     ...(relayDir ? [['--relay', relayDir] as [string, string]] : []),
     ...(overlayData ? [['--overlay', overlayData] as [string, string]] : []),
     ...(overlayConfig ? [['--overlay-config', overlayConfig] as [string, string]] : []),
   ];
-  for (const [flag, dir] of sources) {
+  for (const [flag, dir] of given) {
     if (isInside(dir, dataDir) || isInside(dataDir, dir)) throw new ImportError(`${flag} ${dir} and Relay Pro's data directory ${dataDir} overlap: the old data must stay apart from the new.`);
   }
   if (overlayData && overlayConfig && (isInside(overlayData, overlayConfig) || isInside(overlayConfig, overlayData))) {
@@ -175,23 +225,14 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
   }
 
   // ---- read and check the old directories (nothing is written) ----
-  const relay = relayDir ? inspectRelay(relayDir, { live, env, overlayGiven: Boolean(overlayData) }) : null;
+  const relay = relayDir ? inspectRelay(relayDir, { sources, env, overlayGiven: Boolean(overlayData) }) : null;
   let overlay: OverlaySource | null = null;
   let mods: Awaited<ReturnType<typeof loadOverlayModules>> | null = null;
   if (overlayData && overlayConfig) {
     const codeDir = opts.overlayDir ?? findOverlayDir(env);
     if (!codeDir) throw new ImportError('CTD Overlay\'s code wasn\'t found to check its data with: set OVERLAY_DIR (the image sets /app/overlay; from the repository, run this from relay/).');
     mods = await loadOverlayModules(codeDir);
-    overlay = inspectOverlay(overlayData, overlayConfig, mods, { live, env, now: now() });
-  }
-
-  // Any other database in use (a store's backups never are): refused before anything is written.
-  if (!live) {
-    const trees = [relay?.tree, overlay?.dataTree, overlay?.configTree].filter((t): t is Tree => Boolean(t));
-    for (const tree of trees) {
-      const busy = tree.entries.find((e) => e.kind === 'sqlite' && e.inUse);
-      if (busy) throw new ImportError(`${path.join(tree.root, busy.rel)} is in use (a -wal beside it): stop the app that owns it and run this again, or add --live.`);
-    }
+    overlay = inspectOverlay(overlayData, overlayConfig, mods, { sources, env, now: now() });
   }
 
   // Two links to Relay → one.
@@ -202,7 +243,7 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
   const removedApps = (relay?.apps ?? []).filter((a) => revokedIds.has(a.tokenId)).map((a) => a.id);
 
   // ---- the target ----
-  const target = targetEntries(dataDir);
+  const target = targetEntries(dataDir, stagingName);
   if (target.data.length > 0 && !opts.force) {
     const shown = target.data.slice(0, 6).join(', ') + (target.data.length > 6 ? ', …' : '');
     throw new ImportError(
@@ -229,6 +270,7 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
     else say('  master key: none (no secrets yet); Relay Pro makes one');
     say(`  ${files(relay.tree.files)}, ${formatBytes(relay.tree.bytes)}:`);
     for (const l of treeLines(relay.tree, opts.verbose === true, '    ')) say(l);
+    for (const l of walLines(relay.tree, live, '  ')) say(l);
   }
   if (overlay) {
     say('');
@@ -237,12 +279,14 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
     say(`    ${overlay.collections.map(([c, n]) => `${c} ${n}`).join(', ') || 'empty'}`);
     say(`  ${files(overlay.dataTree.files)}, ${formatBytes(overlay.dataTree.bytes)}:`);
     for (const l of treeLines(overlay.dataTree, opts.verbose === true, '    ')) say(l);
+    for (const l of walLines(overlay.dataTree, live, '  ')) say(l);
     say(`From CTD Overlay's config: ${overlay.configDir}  →  ${path.join(dataDir, STUDIO_DIRS[1])}`);
     if (overlay.keyFrom === 'SKP_MASTER_KEY') say(`  master key: from SKP_MASTER_KEY (not copied); it decrypts ${overlay.overlayKeys.decrypted} of ${overlay.overlayKeys.total} overlay keys`);
     else if (overlay.keyFrom) say(`  master key: copied (0600); it decrypts ${overlay.overlayKeys.decrypted} of ${overlay.overlayKeys.total} overlay keys (the ones in OBS's URLs)`);
     else say('  master key: none (nothing encrypted yet); Overlay makes one');
     say(`  ${files(overlay.configTree.files)}, ${formatBytes(overlay.configTree.bytes)}:`);
     for (const l of treeLines(overlay.configTree, opts.verbose === true, '    ')) say(l);
+    for (const l of walLines(overlay.configTree, live, '  ')) say(l);
     for (const c of overlay.configChanges) say(`  config.json: ${c.to === undefined ? `"${c.key}" removed` : `"${c.key}": ${JSON.stringify(c.to)}`} (${c.why})`);
   }
   say('');
@@ -276,11 +320,10 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
   // ---- write: staging first, checked, then moved into place ----
   fs.mkdirSync(dataDir, { recursive: true });
   for (const s of target.stale) fs.rmSync(path.join(dataDir, s), { recursive: true, force: true });
-  const staging = path.join(dataDir, `${STAGING_PREFIX}${stamp(now())}.partial`);
-  fs.mkdirSync(staging, { mode: 0o700 });
+  fs.mkdirSync(staging, { recursive: true, mode: 0o700 }); // made already when a -wal was replayed in it
   try {
     if (relay) {
-      copyTree(relay.tree, staging, live);
+      copyTree(relay.tree, staging, sources);
       const key = path.join(staging, MASTER_KEY_FILE);
       if (fs.existsSync(key)) chmodQuiet(key, 0o600);
       const tls = path.join(staging, 'tls');
@@ -291,8 +334,8 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
     if (overlay && mods && overlayLinks) {
       const data = path.join(staging, STUDIO_DIRS[0]);
       const config = path.join(staging, STUDIO_DIRS[1]);
-      copyTree(overlay.dataTree, data, live);
-      copyTree(overlay.configTree, config, live);
+      copyTree(overlay.dataTree, data, sources);
+      copyTree(overlay.configTree, config, sources);
       if (overlay.relocateKey) {
         const keyFile = path.join(config, 'master.key');
         fs.rmSync(keyFile, { force: true });
@@ -313,6 +356,7 @@ export async function runImport(opts: ImportOptions): Promise<ImportResult> {
       for (const n of fs.readdirSync(config)) if (fs.statSync(path.join(config, n)).isFile()) chmodQuiet(path.join(config, n), 0o600);
       applyOverlayLinks(data, overlay.backend, overlayLinks, mods, now());
     }
+    sources.dispose(); // the replayed copies, before the staging directory is moved into place
     if (typeof process.getuid === 'function' && process.getuid() === 0) {
       const st = fs.statSync(dataDir);
       if (st.uid !== 0) chownTree(staging, st.uid, st.gid);

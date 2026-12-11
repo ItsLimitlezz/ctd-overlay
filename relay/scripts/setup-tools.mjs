@@ -6,6 +6,9 @@
 //
 //   node scripts/setup-tools.mjs [--os linux|win32|darwin] [--arch x64|arm64] [--dest <dir>] [--force] [--skip-srtla] [--skip-cloudflared]
 //
+// --skip-srtla --srtla-built <commit>: srtla_rec is built elsewhere at that commit (the Dockerfile's own
+// srtla stage): nothing is built here, and versions.json records it (it must be the pinned commit).
+//
 // Plain Node ESM, no dependencies. Archives are verified against the SHA-256 pinned below AND the
 // release's own checksums.sha256 asset, then extracted with the system `tar`
 // (bsdtar on Windows 10+ handles .zip; GNU tar on Linux needs xz-utils for .tar.xz).
@@ -70,7 +73,7 @@ const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 const IDLE_TIMEOUT_MS = 60_000;
 
 function parseArgs(argv) {
-  const opts = { os: process.platform, arch: process.arch, dest: path.resolve('tools'), force: false, skipSrtla: false, skipCloudflared: false };
+  const opts = { os: process.platform, arch: process.arch, dest: path.resolve('tools'), force: false, skipSrtla: false, skipCloudflared: false, srtlaBuilt: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -84,13 +87,18 @@ function parseArgs(argv) {
     else if (a === '--force') opts.force = true;
     else if (a === '--skip-srtla') opts.skipSrtla = true;
     else if (a === '--skip-cloudflared') opts.skipCloudflared = true;
+    else if (a === '--srtla-built') opts.srtlaBuilt = next();
     else if (a === '-h' || a === '--help') {
-      console.log('Usage: node scripts/setup-tools.mjs [--os linux|win32|darwin] [--arch x64|arm64] [--dest <dir>] [--force] [--skip-srtla] [--skip-cloudflared]');
+      console.log('Usage: node scripts/setup-tools.mjs [--os linux|win32|darwin] [--arch x64|arm64] [--dest <dir>] [--force] [--skip-srtla [--srtla-built <commit>]] [--skip-cloudflared]');
       process.exit(0);
     } else throw new Error(`Unknown argument: ${a}`);
   }
   if (!['linux', 'win32', 'darwin'].includes(opts.os)) throw new Error(`Unsupported --os ${opts.os}`);
   if (!['x64', 'arm64'].includes(opts.arch)) throw new Error(`Unsupported --arch ${opts.arch}`);
+  if (opts.srtlaBuilt !== null) {
+    if (!opts.skipSrtla) throw new Error('--srtla-built goes with --skip-srtla (srtla_rec is built elsewhere)');
+    if (opts.srtlaBuilt !== SRTLA.version) throw new Error(`--srtla-built ${opts.srtlaBuilt} is not the pinned srtla commit ${SRTLA.version}`);
+  }
   return opts;
 }
 
@@ -390,6 +398,9 @@ async function main() {
       await save();
     }
   }
+
+  // The Dockerfile builds srtla_rec in its own stage (target architecture) and says so here.
+  if (opts.srtlaBuilt) record.srtla = opts.srtlaBuilt;
 
   if (!opts.skipSrtla) {
     const srtlaFiles = ['srtla_rec', 'srtla_send'];

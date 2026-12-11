@@ -15,7 +15,7 @@ import { createScopeUpgradeService } from './api/scope-upgrade.js';
 import { createChatHub } from './chat/chat-hub.js';
 import { createBrowserManager } from './browser/browser-manager.js';
 import { loadConfig, type AppConfig } from './config.js';
-import { openDatabase } from './db/database.js';
+import { closeDatabase, openDatabase, type Db } from './db/database.js';
 import { createRepos } from './db/repos.js';
 import { EventBus } from './events.js';
 import { buildApp } from './http/app.js';
@@ -46,6 +46,8 @@ import { createBlobStore, resolveBlobLimits, type BlobLimits } from './storage/b
 import { bindStudio, createStudio, describeStudio, studioOf } from './studio/index.js';
 import { createTlsManager } from './tls/tls-manager.js';
 import { internalLinkEnv, startInternalLink } from './studio/internal-link.js'; // Relay Pro §3
+import { studioHostsEnv } from './studio/hosts.js';
+import { inContainer, LAN_HTTP_HOST_ENV, localIPv4Addresses } from './api/access.js';
 // Relay Pro §5: remote access without port forwarding (Cloudflare tunnel).
 import { publicBaseUrlFn } from './tunnel/public-url.js';
 import { bindRemoteAccess, RemoteAccess, remoteAccessOf, TUNNEL_SECRET_SCOPE } from './tunnel/remote-access.js';
@@ -133,6 +135,51 @@ export function installProcessHandlers(
     process.off('unhandledRejection', onRejection);
   };
 }
+
+/** The database each set of services opened (createServices), closed last at shutdown (closeAppDatabase). */
+const appDatabases = new WeakMap<AppServices, Db>();
+
+/**
+ * Closes the services' app.db (stream reports, music and the issue history keep their tables in it
+ * too: one node:sqlite handle). Call it last, once everything that writes has stopped: the WAL is
+ * checkpointed and the -wal/-shm removed. Never throws (logs instead); safe to call twice.
+ */
+export function closeAppDatabase(services: AppServices): void {
+  const db = appDatabases.get(services);
+  if (!db) return;
+  appDatabases.delete(services);
+  try {
+    closeDatabase(db);
+  } catch (err) {
+    services.log.warn({ error: errorMessage(err) }, 'closing the database failed');
+  }
+}
+
+/**
+ * Relay's data is its own (password and token hashes, encrypted secrets): DATA_DIR 0700. Best effort:
+ * a mounted dataset this user doesn't own keeps its mode, with a warning. Files are made 0600 by the
+ * umask main() sets (process.umask(0o077)).
+ */
+export function makeDataDirPrivate(dataDir: string, log: Pick<Logger, 'warn'>): void {
+  try {
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    if ((fs.statSync(dataDir).mode & 0o077) !== 0) fs.chmodSync(dataDir, 0o700);
+  } catch (err) {
+    log.warn({ dataDir, error: errorMessage(err) }, 'could not make the data directory private (chmod 0700): other users on this host may read it');
+  }
+  // The database an older Relay made under umask 022 (0644): owner only too.
+  for (const name of ['app.db', 'app.db-wal', 'app.db-shm']) {
+    const file = path.join(dataDir, name);
+    try {
+      if ((fs.statSync(file).mode & 0o077) !== 0) fs.chmodSync(file, 0o600);
+    } catch {
+      /* not there, or not ours to change: the directory's mode protects it */
+    }
+  }
+}
+
+/** Owner-only files and directories for everything Relay (and the children it starts) makes from now on. */
+export const PRIVATE_UMASK = 0o077;
 
 export async function createServices(config: AppConfig): Promise<AppServices> {
   fs.mkdirSync(config.dataDir, { recursive: true });
@@ -323,7 +370,25 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   // (docs/relay-pro/STUDIO.md). Started in main() once Relay listens; never on the streaming path.
   // More environment for the child (read at every start) is added with studio.addChildEnv().
   // Relay Pro §2: the Studio's identity header names the earliest admin as Overlay's owner.
-  bindStudio(services, createStudio({ config, log: log.child({ mod: 'studio' }), users: () => repos.users.list() }));
+  const studio = createStudio({ config, log: log.child({ mod: 'studio' }), users: () => repos.users.list() });
+  // SKP_HOSTS (where Overlay builds overlay URLs for CTD OBS), unless the operator set it: the
+  // ingest host setting, LAN_HTTP_HOST, this machine's LAN addresses, the public address' host.
+  studio.addChildEnv(
+    studioHostsEnv({
+      env: process.env,
+      configDir: studio.config.configDir,
+      sources: () => ({
+        ingestHost: appSettings().ingestHost,
+        lanHttpHost: process.env[LAN_HTTP_HOST_ENV] ?? null,
+        publicBaseUrl: publicBaseUrl(),
+        localAddresses: localIPv4Addresses(),
+        inContainer: inContainer(),
+      }),
+      onDefault: (hosts) => log.child({ mod: 'studio' }).info({ hosts }, 'SKP_HOSTS is not set: the Studio builds overlay URLs for these hosts (set SKP_HOSTS to choose)'),
+    }),
+  );
+  bindStudio(services, studio);
+  appDatabases.set(services, db);
   return services;
 }
 
@@ -333,10 +398,15 @@ function closeHub(services: AppServices): void {
 }
 
 export async function main(): Promise<void> {
+  // Before anything is written: app.db and its -wal, keys, certificates, Overlay's files (the
+  // children inherit it) are made owner-only. MediaMTX, FFmpeg, Chromium and Overlay run as this
+  // same user, so nothing that must read them is shut out.
+  process.umask(PRIVATE_UMASK);
   const config = loadConfig(process.env, readVersion());
   const services = await createServices(config);
   const { log } = services;
   installProcessHandlers(log);
+  makeDataDirPrivate(config.dataDir, log);
 
   // External API event buffer: subscribe before anything starts emitting.
   const apiEvents = eventHubFor(services);
@@ -440,6 +510,9 @@ export async function main(): Promise<void> {
     } catch (err) {
       log.error({ err }, 'error during shutdown');
     }
+    // Last, once nothing writes: app.db checkpointed and closed (no -wal left after a clean stop).
+    closeAppDatabase(services);
+    log.info('stopped');
     process.exit(0);
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));

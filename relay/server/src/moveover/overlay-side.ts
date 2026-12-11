@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ImportError, openSourceDb, walkTree, type Tree } from './files.js';
+import { ImportError, walkTree, type SourceDbs, type Tree } from './files.js';
 
 /* Overlay is plain JavaScript without type declarations: loaded by URL, used loosely. */
 type Loose = any;
@@ -92,8 +92,8 @@ function parseKeyText(text: string, where: string): Buffer {
 /** Reads every document of a collection from the store, read-only. */
 type DocReader = { version: number; counts: [string, number][]; docs(collection: string): { id: string; data: Record<string, unknown> }[]; close(): void };
 
-function readSqliteStore(file: string, live: boolean): DocReader {
-  const db = openSourceDb(file, live);
+function readSqliteStore(file: string, sources: SourceDbs): DocReader {
+  const db = sources.open(file);
   try {
     const has = (t: string) => db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(t) !== undefined;
     if (!has('docs') || !has('meta')) throw new ImportError(`${file} isn't CTD Overlay's store (no docs/meta tables).`);
@@ -137,7 +137,7 @@ function readJsonStore(file: string): DocReader {
 }
 
 /** Reads regular Overlay's data and config directories (nothing in them is changed). */
-export function inspectOverlay(dataDir: string, configDir: string, mods: OverlayModules, opts: { live: boolean; env: NodeJS.ProcessEnv; now: Date }): OverlaySource {
+export function inspectOverlay(dataDir: string, configDir: string, mods: OverlayModules, opts: { sources: SourceDbs; env: NodeJS.ProcessEnv; now: Date }): OverlaySource {
   const notes: string[] = [];
   const configJson = readJson(path.join(configDir, 'config.json'));
   const configChanges: OverlaySource['configChanges'] = [];
@@ -158,7 +158,7 @@ export function inspectOverlay(dataDir: string, configDir: string, mods: Overlay
   const lock = path.join(dataDir, 'skp.lock');
   if (fs.existsSync(lock)) {
     const age = opts.now.getTime() - fs.statSync(lock).mtimeMs;
-    if (age < LOCK_FRESH_MS && !opts.live) {
+    if (age < LOCK_FRESH_MS && !opts.sources.live) {
       throw new ImportError(`CTD Overlay looks like it is running (${lock} was refreshed ${Math.max(0, Math.round(age / 1000))} s ago). Stop the old app and run this again (or add --live if nothing runs).`);
     }
   }
@@ -170,7 +170,7 @@ export function inspectOverlay(dataDir: string, configDir: string, mods: Overlay
   });
   const configTree = walkTree(configDir);
 
-  const reader = backend === 'json' ? readJsonStore(storeFile) : readSqliteStore(storeFile, opts.live);
+  const reader = backend === 'json' ? readJsonStore(storeFile) : readSqliteStore(storeFile, opts.sources);
   try {
     const known = mods.migrations.length;
     if (reader.version > known) {

@@ -107,6 +107,31 @@ afterEach(() => {
 const mode = (p: string) => fs.statSync(p).mode & 0o777;
 const quiet = { out: () => {} };
 
+/** Every file under `root` (SQLite's -wal and -shm included): its hash, size, mode and modification time. */
+function statTree(root: string): Record<string, string> {
+  const hashes = hashTree(root);
+  const out: Record<string, string> = {};
+  for (const [rel, hash] of Object.entries(hashes)) {
+    const st = fs.statSync(path.join(root, ...rel.split('/')));
+    out[rel] = `${hash} ${st.size} ${(st.mode & 0o777).toString(8)} ${st.mtimeMs}`;
+  }
+  return out;
+}
+
+/**
+ * Leaves `file` as a Relay 0.2.120 leaves it when stopped (it never closed app.db) or killed: a write
+ * only in its -wal, with the -shm beside it. The files are taken while the connection is open, and
+ * put back after it closed (closing would have checkpointed and removed them).
+ */
+function leaveWal(file: string, sql: string): void {
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0');
+  db.exec(sql);
+  const kept = ['', '-wal', '-shm'].map((s) => [s, fs.readFileSync(file + s)] as const);
+  db.close();
+  for (const [s, bytes] of kept) fs.writeFileSync(file + s, bytes);
+}
+
 describe.skipIf(!hasOverlay)('relay-pro import', () => {
   it('a dry run says what it would copy, with sizes and counts, and changes nothing', async () => {
     const relay = await makeOldRelay(path.join(root, 'old-relay'));
@@ -251,14 +276,46 @@ describe.skipIf(!hasOverlay)('relay-pro import', () => {
     expect(fs.existsSync(path.join(root, 'new'))).toBe(false);
   });
 
-  it('refuses a database in use (a -wal beside it) unless --live, and a wrong or missing key', { timeout: 30_000 }, async () => {
+  it('a -wal left by a stopped Relay (0.2.120 and older): replayed in a copy; the dry run and the import change nothing in the old directories', { timeout: 30_000 }, async () => {
+    const relay = await makeOldRelay(path.join(root, 'old-relay'));
+    const overlay = await makeOldOverlay(path.join(root, 'old-overlay'), relay.pairingSecret);
+    const dbFile = path.join(relay.dir, 'app.db');
+    leaveWal(dbFile, "INSERT INTO settings (key, value) VALUES ('test.in-wal', '\"only in the WAL\"')");
+    expect(fs.statSync(`${dbFile}-wal`).size).toBeGreaterThan(0);
+    expect(fs.existsSync(`${dbFile}-shm`)).toBe(true);
+    const dirs = [relay.dir, overlay.data, overlay.config];
+    const before = dirs.map(statTree);
+    const target = path.join(root, 'new');
+
+    // The dry run: says what it found, reads the replayed copy (the counts), writes nothing anywhere.
+    const dry = await runImport({ dataDir: target, relay: relay.dir, overlay: overlay.data, overlayConfig: overlay.config, dryRun: true, env: {}, overlayDir: OVERLAY, ...quiet });
+    expect(dirs.map(statTree)).toEqual(before);
+    expect(fs.existsSync(target)).toBe(false);
+    const text = dry.lines.join('\n');
+    expect(text).toContain('app.db: a -wal is beside it, left by an app that is stopped');
+    expect(text).toContain('the old directory isn\'t touched');
+    expect(text).toMatch(/users 1, profiles 2/);
+
+    // The import: the same, and the copy holds what was only in the WAL.
+    await runImport({ dataDir: target, relay: relay.dir, overlay: overlay.data, overlayConfig: overlay.config, env: {}, overlayDir: OVERLAY, ...quiet });
+    expect(dirs.map(statTree)).toEqual(before);
+    expect(fs.readdirSync(target).sort()).toEqual(['app.db', 'blobs', 'master.key', 'overlay', 'overlay-config', 'tls']);
+    const copy = new DatabaseSync(path.join(target, 'app.db'), { readOnly: true });
+    try {
+      expect(copy.prepare("SELECT value FROM settings WHERE key = 'test.in-wal'").get()).toEqual({ value: '"only in the WAL"' });
+      expect(copy.prepare('PRAGMA quick_check').get()).toEqual({ quick_check: 'ok' });
+    } finally {
+      copy.close();
+    }
+  });
+
+  it('--live reads a running app\'s database through SQLite\'s locking; a wrong or missing key is refused', { timeout: 30_000 }, async () => {
     const relay = await makeOldRelay(path.join(root, 'old-relay'));
     const target = path.join(root, 'new');
     // Relay still running: its database open, with writes in the WAL.
     const running = new DatabaseSync(path.join(relay.dir, 'app.db'));
     running.exec("PRAGMA journal_mode = WAL; INSERT INTO settings (key, value) VALUES ('test.running', '1')");
     try {
-      await expect(runImport({ dataDir: target, relay: relay.dir, env: {}, ...quiet })).rejects.toThrow(/is in use.*--live/);
       await runImport({ dataDir: target, relay: relay.dir, live: true, env: {}, ...quiet });
       const copy = new DatabaseSync(path.join(target, 'app.db'), { readOnly: true });
       expect(copy.prepare("SELECT value FROM settings WHERE key = 'test.running'").get()).toEqual({ value: '1' });

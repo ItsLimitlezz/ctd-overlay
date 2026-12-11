@@ -9,7 +9,7 @@ import { GUEST_FEED_MIGRATIONS } from '../db/guest-feeds-repo.js';
 import { ISSUE_HISTORY_MIGRATIONS } from '../db/issue-history-repo.js';
 import { REPORT_MIGRATIONS } from '../reports/schema.js';
 import { createSecretBox, loadMasterKey, MASTER_KEY_FILE, parseMasterKey } from '../security/secretbox.js';
-import { ImportError, openSourceDb, walkTree, type Tree } from './files.js';
+import { ImportError, walkTree, type SourceDbs, type Tree } from './files.js';
 
 export const RELAY_DB = 'app.db';
 /** Where Overlay's halves live under Relay Pro's DATA_DIR (studio/config.ts). */
@@ -96,7 +96,7 @@ export function relaySchema(db: DatabaseSync): SchemaTrack[] {
  * its own directories (--overlay), so an overlay/ or overlay-config/ here (an earlier Relay Pro) is
  * left out.
  */
-export function inspectRelay(dir: string, opts: { live: boolean; env: NodeJS.ProcessEnv; overlayGiven: boolean }): RelaySource {
+export function inspectRelay(dir: string, opts: { sources: SourceDbs; env: NodeJS.ProcessEnv; overlayGiven: boolean }): RelaySource {
   const dbFile = path.join(dir, RELAY_DB);
   if (!fs.existsSync(dbFile)) throw new ImportError(`There is no ${RELAY_DB} in ${dir}: --relay is CTD Relay's data directory (its /data, where app.db and master.key are).`);
   const notes: string[] = [];
@@ -107,7 +107,7 @@ export function inspectRelay(dir: string, opts: { live: boolean; env: NodeJS.Pro
     return null;
   });
 
-  const db = openSourceDb(dbFile, opts.live);
+  const db = opts.sources.open(dbFile);
   try {
     const schema = relaySchema(db);
     for (const s of schema) {

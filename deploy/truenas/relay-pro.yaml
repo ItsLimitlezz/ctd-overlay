@@ -1,0 +1,78 @@
+# Relay Pro for TrueNAS (24.10 "Electric Eel" or newer: Docker-based apps): CTD Relay and CTD Overlay
+# in one app. Derived from relay/deploy/truenas/ctd-relay.yaml; Overlay's port and settings added.
+# Moving over from the two apps: docs/relay-pro/MOVING-OVER.md (stop both, snapshot, import, then this).
+#
+# Before installing:
+#   1. Datasets -> create  <pool>/apps/relay-pro  and give the "apps" user (uid 568) Modify
+#      permission on it (Edit Permissions -> ACL, or set owner user/group to apps).
+#      Moving over: run `relay-pro import` into it first (MOVING-OVER.md, steps 1-5).
+#   2. In this file, replace  <pool>  with your pool name, and the image (PLACEHOLDER below).
+#   3. SKP_HOSTS: the same value your old CTD Overlay app had (the NAS's LAN address).
+# Install: Apps -> Discover Apps -> (three-dot menu) -> Install via YAML -> Name: relay-pro ->
+#   paste this file -> Save.
+#
+# The host ports are the old apps' (30443, 30080, 1935, 8890/udp, 5000/udp and 4848), so CTD OBS, the
+# phone and the overlay URLs in OBS keep their addresses. Stop the old apps first (both use them).
+#
+# Router: forward public TCP 443 -> NAS 30443 and public TCP 80 -> NAS 30080 (Let's Encrypt).
+#   Do NOT forward 1935 or 4848, and never forward to the NAS's own 80/443 (that is the TrueNAS admin
+#   UI). Or forward nothing: remote access through a Cloudflare tunnel (Settings -> Remote access, or
+#   TUNNEL_TOKEN below; docs/relay-pro/REMOTE-ACCESS.md).
+
+services:
+  relay-pro:
+    # PLACEHOLDER: no Relay Pro image is published yet. Put the image you built or were given here
+    # (docker build -t relay-pro . from the repository root), e.g. registry.example.com/relay-pro:0.1.0.
+    image: "<relay-pro image>"
+    # TrueNAS "apps" user. Must be able to write the dataset below.
+    user: "568:568"
+    restart: unless-stopped
+    init: true
+    # Chromium (browser-driven platforms) needs more shared memory than Docker's 64 MB default.
+    shm_size: 1gb
+    # Time to end lives cleanly on every platform when the app stops.
+    stop_grace_period: 30s
+    ports:
+      # TrueNAS's own web UI uses 80/443, so the app uses 30443/30080 on the NAS (as CTD Relay did).
+      - "30443:8443" # web UI (HTTPS) and the Studio at /studio/: https://<NAS-IP>:30443 on your LAN
+      - "30080:8080" # Let's Encrypt HTTP-01 + redirect to HTTPS; LAN apps' plain HTTP
+      # RTMP from OBS (LAN only, never port-forward). If 1935 is already used on the NAS ("address already
+      # in use"), use e.g. "1936:1936" here and add RTMP_PORT: "1936" under environment.
+      - "1935:1935"
+      # SRT (relay/docs/SRT.md): low-delay ingest and pull links, UDP. Forward it on the router only if a
+      # sender or reader is outside your LAN. Remove this line (or set SRT_PORT: "0") to go without SRT.
+      - "8890:8890/udp"
+      # SRTLA (relay/docs/SRTLA.md): bonded cellular SRT from BELABOX or Moblin, UDP. Forward it on the
+      # router for senders on cellular. Needs SRT on. Remove this line (or set SRTLA_PORT: "0") to go
+      # without SRTLA.
+      - "5000:5000/udp"
+      # CTD Overlay's own port (as the CTD Overlay app published it): OBS opens the overlays at
+      # http://<NAS-IP>:4848/o/... Overlay URLs are permanent: keep it. LAN only, never port-forward.
+      - "4848:4848"
+    environment:
+      TZ: America/Toronto # your time zone (shows' times; the old CTD Overlay app's TZ)
+      # Port the router forwards to 30443 (used in links and redirects).
+      PUBLIC_PORT: "443"
+      TLS_MODE: auto
+      # The NAS's LAN address (and its DNS name, comma-separated), as the old CTD Overlay app had it:
+      # Overlay builds the overlay URLs CTD OBS gets for it. A container can't see the NAS's address;
+      # without it Relay uses the OBS ingest host setting (Settings), LAN_HTTP_HOST or the public host.
+      # SKP_HOSTS: "192.168.1.50"
+      # Optional, uncomment as needed (see relay/docs/INSTALL-TRUENAS.md):
+      # ACME_EMAIL: you@example.com
+      # PUBLIC_HOST: stream.example.com
+      # Remote access without port forwarding (or paste the token in Settings -> Remote access):
+      # TUNNEL_TOKEN: eyJhIjoi...
+      # Only if the old apps got their keys from the environment (MOVING-OVER.md -> Keys):
+      # MASTER_KEY: ...
+      # SKP_MASTER_KEY: ...
+    volumes:
+      # Relay's database, master.key (decrypts your stored keys/tokens), certificates, and Overlay's
+      # data (overlay/) and key (overlay-config/). Back up this dataset.
+      - type: bind
+        source: /mnt/<pool>/apps/relay-pro
+        target: /data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
