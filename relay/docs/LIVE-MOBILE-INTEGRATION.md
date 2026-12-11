@@ -23,6 +23,13 @@ as they do on the LAN today.
                                    ws://<OBS PC on the LAN>:4455   (obs-websocket 5, as today)
 ```
 
+**Relay Pro (API 1.21): the OBS uplink.** With an updated CTD OBS plugin, Relay doesn't connect to
+OBS at all: the plugin connects *out* to Relay and keeps that connection open, and Relay opens the
+phone's session through it ([API.md §12.3](API.md)). OBS can then be on any network, with no port
+opened on the OBS computer, and OBS's password stays there. **Nothing changes for the app:** same
+URL, same token, same Hello without a challenge, same close codes. Only the reasons differ (they
+mention the CTD OBS plugin), and 4103 also means "the OBS computer's connection to Relay dropped".
+
 ## Why scanning fails today
 
 `MobileQRScanSheet` only accepts `OBSConnectURL.parse` (`obsws://`, `ws://`, `wss://`). Relay's
@@ -140,9 +147,9 @@ For example: `CTD Relay can't reach OBS at 10.20.30.40:4455. Is OBS open, with i
 | Code | Meaning | App behaviour |
 |---|---|---|
 | 4100 | OBS isn't set up in Relay yet (no OBS address known) | Show the reason. Don't auto-retry; offer a Retry button. |
-| 4101 | Relay can't reach OBS (OBS closed, WebSocket server off, PC asleep) | Show the reason and retry with backoff (2, 4, 8 … 30 s). |
-| 4102 | OBS rejected Relay's OBS password | Show the reason (it points to Relay's settings). Don't auto-retry. |
-| 4103 | OBS went away mid-session | Same as a dropped LAN connection: reconnect with backoff. |
+| 4101 | Relay can't reach OBS (OBS closed, WebSocket server off, PC asleep), or the CTD OBS plugin can't reach OBS on its computer | Show the reason and retry with backoff (2, 4, 8 … 30 s). |
+| 4102 | OBS rejected Relay's OBS password (or, over the uplink, the plugin's sign-in) | Show the reason (it says where to fix it). Don't auto-retry. |
+| 4103 | OBS went away mid-session, or the OBS computer's uplink to Relay dropped | Same as a dropped LAN connection: reconnect with backoff. |
 | 4011 | This phone was disconnected in Relay (token revoked) | Drop the token and go to "scan a new code". |
 | 4007 | Something other than `Identify` was sent after `Hello` | A bug in the app. |
 | 1001 | Relay is restarting or updating | Reconnect with backoff. |
@@ -158,7 +165,9 @@ silent for 60 s.
 - At most 4 sockets per token.
 
 **Which OBS:** one OBS per Relay, set in Relay (Settings → API → *OBS on your computer*). A token
-limited to a profile still controls that same OBS.
+limited to a profile still controls that same OBS. With OBS uplinks (API 1.21), each CTD OBS plugin
+serves its own profile: a phone limited to a profile reaches that profile's OBS (or one serving
+every profile), never another profile's.
 
 ## 4. LAN or internet
 

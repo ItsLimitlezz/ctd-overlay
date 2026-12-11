@@ -22,7 +22,7 @@ scripts. It is separate from the web UI's own session-cookie API.
 |---|---|---|
 | Same LAN / same NAS (CTD Overlay, OBS) | `http://<NAS-IP>:<HTTP_PORT>/api/v1` — TrueNAS: `http://<NAS-IP>:30080/api/v1` | Plain HTTP, served **only to private-network clients** (10/8, 172.16/12, 192.168/16, 100.64/10, loopback, fc00::/7, link-local). Internet clients on this port are redirected to HTTPS. Simplest for LAN apps: no certificate to trust. |
 | Anywhere | `https://<public IP or host>/api/v1`, or on the LAN `https://<NAS-IP>:30443/api/v1` | The certificate is Let's Encrypt for the public IP/host, or self-signed. Self-signed: pin the SHA-256 fingerprint shown in **Settings → API** (`tlsFingerprint256`). |
-| Anywhere, with no port forwarding (Relay Pro) | `https://<tunnel hostname>/api/v1` | Through a Cloudflare tunnel Relay opens itself (Settings → Remote access). Cloudflare's certificate: the system trust check passes, nothing to pin. WebSockets (`/api/v1/obs/socket`, `/api/v1/events`) work through it. RTMP/SRT don't. |
+| Anywhere, with no port forwarding (Relay Pro) | `https://<tunnel hostname>/api/v1` | Through a Cloudflare tunnel Relay opens itself (Settings → Remote access). Cloudflare's certificate: the system trust check passes, nothing to pin. WebSockets (`/api/v1/obs/socket`, the CTD OBS plugin's OBS uplink `/api/v1/apps/{appId}/obs/uplink`, `/api/v1/events`) work through it. RTMP/SRT don't. |
 
 `/dock` and `/overlay/*` follow the same rule (LAN HTTP or HTTPS).
 
@@ -63,7 +63,7 @@ Authorization: Bearer ctd_pat_3fK9wQ1v…
 | `ingest:read` | `GET /profiles/{id}/ingest`: OBS server URL and **stream keys** (only for apps that configure OBS) |
 | `apps:read` | `GET /apps`, `GET /profiles/{id}/overlays`, `GET /profiles/{id}/overlay-summary` (§9.5), `apps.changed` and `app.message` events |
 | `apps:write` | `PUT`/`DELETE /apps/{id}`, `POST /apps/{id}/heartbeat`, `POST /messages` |
-| `obs:write` | `POST /apps/{id}/events`: OBS events into the hub (the CTD OBS plugin; v1.4, §10) |
+| `obs:write` | `POST /apps/{id}/events`: OBS events into the hub (the CTD OBS plugin; v1.4, §10); `PUT /apps/{id}/obs-websocket` (v1.6, §12.1) and the OBS uplink `GET /apps/{id}/obs/uplink` (v1.21, §12.3), only for the app the token registered |
 | `obs:control` | `GET /obs/socket`: control OBS through Relay's OBS socket relay (CTD Live mobile; v1.6, §12) |
 | `show:read` | Show profiles (§14): `GET /profiles/{id}/show…` (manifests, bundles), `GET /blobs/{sha256}`, `GET /library`, `show.changed` and `library.changed` events (v1.9) |
 | `show:write` | `POST /profiles/{id}/show/revisions`, `POST /blobs/check`, `PUT /blobs/{sha256}`: save revisions and upload files (v1.9) |
@@ -1075,7 +1075,8 @@ limited to a profile reads only its own (`403 profile_forbidden`). An older CTD 
   to set OBS's stream server/key (main output + Aitum Vertical) → `GET /profiles/{id}/overlays` to
   add overlays as browser sources → `/events` (`?profile=`) for chat, `destination.down/up` and
   bitrates in its dock. Register itself (`PUT /apps/ctd-obs-plugin-<machine>`) so other apps can
-  message it.
+  message it. Keep the OBS uplink open (`GET /apps/ctd-obs-plugin-<machine>/obs/uplink`, §12.3) so
+  phones and Relay reach OBS with no port opened on the OBS computer.
 - **CTD Overlay:** pair (limited to a profile, or every profile) → read chat/alerts per profile
   (`/events?profile=<id>`, or one stream for every profile with `/events?profile=*`, split by
   `src.profile`) →
@@ -1262,31 +1263,50 @@ so the same token works on both.
 
 CTD Live mobile drives OBS with obs-websocket 5. On mobile data it can't reach OBS on your LAN (and
 OBS's WebSocket port should never be forwarded to the internet), so it connects to Relay instead and
-Relay relays the session to OBS:
+Relay relays the session to OBS. Relay reaches OBS one of two ways:
 
 ```
+uplink (v1.21, preferred):
+phone ──wss://<public address>/api/v1/obs/socket + token──▶ CTD Relay ◀──wss …/apps/{appId}/obs/uplink── CTD OBS plugin ──ws──▶ OBS 127.0.0.1:4455
+dial-in (fallback):
 phone ──wss://<public address>/api/v1/obs/socket + token──▶ CTD Relay ──ws + OBS's password──▶ OBS :4455 (LAN)
 ```
 
-**Set up:** the CTD OBS plugin reports OBS's WebSocket settings itself (below), so normally there
-is nothing to type. Without it: Settings → API → **OBS on your computer**: OBS's address (empty =
-detected automatically), port (4455) and the password from OBS → Tools → WebSocket Server
-Settings. **Test connection** checks them. The password stays on the server.
+- **The OBS uplink (§12.3):** the CTD OBS plugin connects *out* to Relay and keeps that connection
+  open; Relay opens OBS sessions through it. Nothing is opened or forwarded on the OBS computer,
+  OBS can be on any network that reaches Relay (the LAN, a forwarded 443, the Cloudflare tunnel),
+  and OBS's password never leaves the OBS computer. Whenever an uplink is connected, Relay uses it,
+  even when an address is set for dialling.
+- **Dial-in (fallback):** Relay connects to OBS's WebSocket server at OBS's LAN address with OBS's
+  password. Only works when OBS is on Relay's network. Used when no uplink is connected (a plugin
+  that hasn't updated, or no plugin).
 
-### `PUT /api/v1/apps/{appId}/obs-websocket` — `obs:write`
+**Set up:** with an updated CTD OBS plugin, nothing: it opens the uplink itself. For dialling, the
+plugin reports OBS's WebSocket settings itself (§12.1), so normally there is nothing to type either.
+Without it: Settings → API → **OBS on your computer**: OBS's address (empty = detected
+automatically), port (4455) and the password from OBS → Tools → WebSocket Server Settings. **Test
+connection** checks the way Relay reaches OBS right now and says which ("connected from OBS, no
+port needed" for the uplink). The password stays on the server.
 
-For the CTD OBS plugin (only the token that registered `appId`):
+### 12.1 `PUT /api/v1/apps/{appId}/obs-websocket` — `obs:write`
+
+For the CTD OBS plugin (only the token that registered `appId`), for **dialling** (the fallback):
 ```json
-{ "enabled": true, "port": 4455, "authRequired": true, "password": "…", "addresses": ["192.168.1.42"] }
+{ "enabled": true, "port": 4455, "authRequired": true, "password": "…", "addresses": ["192.0.2.42"] }
 ```
-→ `200 { "host": "192.168.1.42", "port": 4455, "hasPassword": true, "manualHost": false }`.
+→ `200 { "host": "192.0.2.42", "port": 4455, "hasPassword": true, "manualHost": false, "uplink": false }`.
+
+- `uplink` (v1.21): this app's OBS uplink (§12.3) is connected right now.
+- **A plugin with the uplink sends no password** (omit `password`, or send `password: null` once to
+  take back one an older version shared). It may keep sending the rest, so a LAN Relay can still
+  dial OBS while the uplink is down.
 
 - `enabled`, `port`, `authRequired` and `password` are OBS's WebSocket server settings (OBS 28+
   keeps them in `plugin_config/obs-websocket/config.json`).
 - `addresses` are the OBS machine's LAN IPs, best first. The first private one is used; else the
   request's own address, if private.
-- `password` omitted keeps the saved one; `authRequired: false` removes a password the plugin
-  shared (one typed in Settings stays).
+- `password` omitted keeps the saved one; `password: null` (v1.21) or `authRequired: false`
+  removes a password the plugin shared (one typed in Settings stays).
 - `enabled: false` means OBS's WebSocket server is off, or the user turned sharing off in the
   plugin. Relay forgets the shared password and refuses phones with 4100 ("OBS isn't shared with
   CTD Relay…") instead of connecting.
@@ -1299,15 +1319,17 @@ For the CTD OBS plugin (only the token that registered `appId`):
 - Send it on start, whenever the settings change, and every few minutes. Repeating the same values
   is cheap and doesn't touch the audit log.
 
-### `GET /api/v1/obs/socket` — `obs:control` (WebSocket)
+### 12.2 `GET /api/v1/obs/socket` — `obs:control` (WebSocket)
 
 Upgrade with `Authorization: Bearer ctd_pat_…` and subprotocol `obswebsocket.json` (on the LAN,
 `ws://<NAS-IP>:30080/api/v1/obs/socket` works too, §1). Refused before the upgrade with `401
 unauthenticated`, `403 missing_scope` or `429 rate_limited` (at most 4 sockets per token).
 
 Then it is obs-websocket 5, exactly as OBS speaks it, with one difference: the **`Hello` has no
-`authentication`** (the token signed the phone in), so send `Identify` without it. Relay answers
-OBS's challenge with the saved password and passes your `rpcVersion` and `eventSubscriptions` on.
+`authentication`** (the token signed the phone in), so send `Identify` without it. OBS's challenge
+is answered by the CTD OBS plugin on the OBS computer (uplink) or by Relay with the saved password
+(dial-in); your `rpcVersion` and `eventSubscriptions` are passed on. The phone can't tell the two
+ways apart.
 After `Identified`, every message goes through unchanged both ways — requests, batches, events,
 `GetSourceScreenshot` previews, `Reidentify`. Frames to Relay are at most 1 MB.
 
@@ -1315,17 +1337,166 @@ Relay's own close codes (the reason is a sentence to show people):
 
 | Code | Meaning |
 |---|---|
-| 4100 | OBS's address isn't known yet (no address set, OBS never streamed to Relay), or the CTD OBS plugin says OBS isn't shared |
-| 4101 | Relay can't reach OBS (closed, WebSocket server off, PC asleep) or OBS didn't answer in time; retry with backoff |
-| 4102 | OBS rejected the OBS password saved in Relay (or asks for one and none is saved) |
-| 4103 | OBS went away mid-session; reconnect with backoff |
+| 4100 | No uplink is connected and OBS's address isn't known yet (no address set, OBS never streamed to Relay), or the CTD OBS plugin says OBS isn't shared |
+| 4101 | Relay can't reach OBS (closed, WebSocket server off, PC asleep), the plugin can't reach OBS on its computer, or OBS didn't answer in time; retry with backoff |
+| 4102 | OBS rejected the OBS password saved in Relay (or asks for one and none is saved); over the uplink: OBS rejected the plugin's sign-in |
+| 4103 | OBS went away mid-session, or the plugin's uplink dropped; reconnect with backoff |
 | 4011 | The token was revoked: connect again with a new QR code |
 | 4007 | Something other than `Identify` was sent after `Hello` |
 | 1001 | Relay is restarting |
 
 OBS's own `40xx` close codes pass through as they are. Relay pings every 15 s and drops a socket
-silent for 60 s. One OBS per Relay: a token limited to a profile reaches the same OBS. Integration
-guide for the app: [`LIVE-MOBILE-INTEGRATION.md`](LIVE-MOBILE-INTEGRATION.md).
+silent for 60 s. **Which OBS:** with dial-in there is one OBS per Relay, and a token limited to a
+profile reaches the same OBS. With uplinks, each plugin serves its token's profile: a phone limited
+to a profile uses an uplink of that profile, else one serving every profile, else dials (never
+another profile's plugin); an every-profile phone uses an every-profile plugin, else the default
+profile's, else any. Integration guide for the app:
+[`LIVE-MOBILE-INTEGRATION.md`](LIVE-MOBILE-INTEGRATION.md).
+
+### 12.3 `GET /api/v1/apps/{appId}/obs/uplink` — `obs:write` (WebSocket, v1.21, Relay Pro)
+
+**The OBS uplink.** The CTD OBS plugin opens this WebSocket *from the OBS computer* and keeps it
+open; Relay reaches OBS only through it. OBS never has a port opened or forwarded, and Relay never
+connects to the OBS computer. One uplink carries every OBS session at once (phones, Relay's own
+Test connection), multiplexed by a channel number. Inside a channel, obs-websocket 5 messages pass
+unchanged. Reference implementation of the server side: `server/src/api/obs-uplink.ts`; a fake
+plugin that follows this section: `server/src/api/obs-uplink.test.ts`.
+
+#### Connecting
+
+```
+GET wss://relay.example.com/api/v1/apps/ctd-obs-plugin-studio/obs/uplink
+Authorization: Bearer ctd_pat_…            (the plugin's own token)
+Sec-WebSocket-Protocol: ctd-obs-uplink.1
+```
+
+- Use the same base URL as the plugin's other API calls (`https://` → `wss://`, `http://` → `ws://`):
+  a forwarded 443, the Cloudflare tunnel's hostname (§1), or on the LAN the plain-HTTP port
+  (`ws://<NAS-IP>:30080/api/v1/apps/{appId}/obs/uplink`). Pin the certificate as for every other
+  call (`tlsFingerprint256` for a self-signed one).
+- **Auth:** the plugin's token with **`obs:write`** (the scope it already has: no new pairing), and
+  only the token that registered `appId` (`PUT /apps/{appId}`, §9.2). Where the request comes from
+  (LAN, loopback, the tunnel) grants nothing: the token is the only credential.
+- **Refused before the upgrade** (problem+json, §2): `401 unauthenticated` (no or revoked token),
+  `403 missing_scope` (no `obs:write`), `404 not_found` (`appId` not registered: `PUT
+  /apps/{appId}` first), `409 app_owned` (another token registered it), `400 invalid` (bad app id,
+  or `ctd-obs-uplink.1` not offered), `429 rate_limited` (`Retry-After`).
+- One uplink per app id: a new one replaces the old (the old gets close code 4300).
+
+#### Framing
+
+Every frame is a **text** frame: the channel number in decimal (no leading zeros, at most 9 digits),
+one space, then the payload:
+
+```
+<channel> <payload>
+```
+
+- **Channel 0** is the control channel; its payload is one JSON object with an `op`.
+- **Channels 1, 2, 3 …** are obs-websocket sessions. Relay picks the numbers (counting up, never
+  reused on the same uplink). The payload is exactly one obs-websocket 5 JSON message as OBS or the
+  client sent it (subprotocol `obswebsocket.json`; no msgpack).
+- Binary frames, a missing prefix or a control payload that isn't a JSON object close the uplink
+  with 4302. Unknown control `op`s are ignored (newer peers may send more), as are frames for a
+  channel that isn't open (a frame can cross a `close` on the way).
+- Frames from the plugin are at most 64 MB; Relay's to the plugin follow the phone's limit (1 MB).
+  Drop an OBS message larger than 64 MB and close that channel (`close`, code 1009).
+
+**Control messages** (channel 0):
+
+| `op` | From | Fields | Meaning |
+|---|---|---|---|
+| `hello` | plugin | `v: 1`, `plugin` (its version), `obs` (OBS's version) | First frame after the upgrade, within 10 s (else 4302). Channels open only after it. |
+| `welcome` | Relay | `v: 1`, `pingIntervalMs`, `timeoutMs`, `maxChannels` | Answer to `hello`: the uplink is in use. |
+| `open` | Relay | `ch` | Connect to OBS for channel `ch`. |
+| `close` | either | `ch`, `code`, `reason` | Channel `ch` ended. From the plugin: OBS closed (OBS's code and reason, `1006` if the connection just dropped) or OBS couldn't be reached (`4101` + a sentence). From Relay: the client left; close the socket to OBS. Nothing is sent back. |
+| `ping` | either | `t` (any value) | Answer with `pong` and the same `t`. |
+| `pong` | either | `t` | |
+
+#### What the plugin does per channel
+
+1. On `open`, connect to OBS's WebSocket server on the OBS computer: `ws://127.0.0.1:<port>`, port
+   from OBS's settings (`plugin_config/obs-websocket/config.json`, `server_port`), subprotocol
+   `obswebsocket.json`. If it can't (server off, refused, no Hello within 5 s), send
+   `0 {"op":"close","ch":N,"code":4101,"reason":"<a sentence for people>"}`.
+2. OBS sends its `Hello` (op 0). **Remove `d.authentication`**, keep its `challenge` and `salt`, and
+   send the rest: `N {"op":0,"d":{"obsWebSocketVersion":"5.6.2","rpcVersion":1}}`.
+3. The first message Relay sends on the channel is the client's `Identify` (op 1), without
+   `authentication`. If OBS's Hello had a challenge, set
+   `d.authentication = base64(sha256(base64(sha256(password + salt)) + challenge))` (obs-websocket's
+   own scheme), with OBS's password from the same `config.json` (`server_password`, when
+   `auth_required` is true). Send it to OBS. Leave `rpcVersion` and `eventSubscriptions` as they are.
+4. From then on, pass every message both ways unchanged and in order, one per frame: `N <message>`.
+   `Reidentify`, requests, batches, events and screenshots need no handling.
+5. When OBS closes the socket, send `close` with OBS's code and reason. When Relay sends `close`,
+   close the socket to OBS (code 1000) and forget the channel.
+
+If OBS rejects the password (it closes with 4009), the client gets 4102 "OBS rejected the CTD OBS
+plugin's sign-in". The password is read on the OBS computer, used there, and **never sent to Relay**:
+a plugin with the uplink stops sending `password` in `PUT /apps/{appId}/obs-websocket` (§12.1).
+
+Example (`→` plugin to Relay, `←` Relay to plugin):
+
+```
+→ 0 {"op":"hello","v":1,"plugin":"1.6.0","obs":"31.1.2"}
+← 0 {"op":"welcome","v":1,"pingIntervalMs":10000,"timeoutMs":30000,"maxChannels":32}
+← 0 {"op":"open","ch":1}
+→ 1 {"op":0,"d":{"obsWebSocketVersion":"5.6.2","rpcVersion":1}}
+← 1 {"op":1,"d":{"rpcVersion":1,"eventSubscriptions":33}}
+     (the plugin adds "authentication" before sending this to OBS)
+→ 1 {"op":2,"d":{"negotiatedRpcVersion":1}}
+← 1 {"op":6,"d":{"requestType":"GetSceneList","requestId":"a1"}}
+→ 1 {"op":7,"d":{"requestType":"GetSceneList","requestId":"a1","requestStatus":{"result":true,"code":100},"responseData":{…}}}
+← 0 {"op":"open","ch":2}                    (a second phone, at the same time)
+→ 2 {"op":0,"d":{"obsWebSocketVersion":"5.6.2","rpcVersion":1}}
+→ 1 {"op":5,"d":{"eventType":"CurrentProgramSceneChanged","eventIntent":4,"eventData":{"sceneName":"Main"}}}
+← 0 {"op":"ping","t":1796950000000}
+→ 0 {"op":"pong","t":1796950000000}
+← 0 {"op":"close","ch":1,"code":1000,"reason":""}   (the first phone left)
+```
+
+#### Liveness and reconnecting
+
+- Relay sends `ping` every 10 s and drops an uplink that has sent **nothing** for 30 s (any frame
+  counts, WebSocket pongs included); its sessions end and their clients get 4103.
+- The plugin answers every `ping` and treats **30 s without any frame from Relay** as a dead
+  uplink: close it, close every socket to OBS it opened for it, and reconnect. It may send its own
+  `ping`s too.
+- **Reconnect with backoff:** 1 s, then 2, 4, 8, 16, 30 s, and 30 s from then on, each ±20 %
+  random. Go back to 1 s once an uplink has had its `welcome` and stayed up for 60 s.
+- By refusal or close code:
+
+| What | Plugin does |
+|---|---|
+| `401` | Stop: the token was revoked. Show "Connect to CTD Relay again" (pairing, §9.3). |
+| `403 missing_scope` | Stop; ask for `obs:write` (scope upgrade, §9.3.1). |
+| `404 not_found` | Register the app (`PUT /apps/{appId}`), then reconnect with backoff. |
+| `409 app_owned` | Stop: another token owns the id. Pair again or pick a new id (§9.3). |
+| `429` | Wait `Retry-After` seconds, then backoff. |
+| close `4300` (replaced) | Another connection for this app id took over. If it isn't yours, a second copy of the plugin uses the same id: stop and say so in the dock. |
+| close `4301` (revoked) | The app was removed or its token revoked: re-register (`PUT /apps/{appId}`); on `401`, stop as above. |
+| close `4302` (framing) | A bug: log it, reconnect with backoff. |
+| close `4303` (too slow) | Reconnect with backoff. |
+| close `1001` / network loss / timeout | Reconnect with backoff. |
+
+- **Sharing off:** while the user turns sharing off in the plugin's dock (or OBS's WebSocket server
+  is off), close the uplink with 1000 and don't reconnect until it is back on. Phones then get 4100
+  or fall back to dialling.
+
+#### Testing it
+
+- Settings → API → **OBS on your computer** says "Connected from OBS, no port needed" with the
+  plugin's name while the uplink is up, and **Test connection** answers "Connected to OBS 31.1.2
+  (WebSocket 5.6.2) through <plugin> (connected from OBS, no port needed)".
+- `PUT /apps/{appId}/obs-websocket` answers `"uplink": true`.
+- From a terminal on any computer (here with [websocat](https://github.com/vi/websocat)):
+  `websocat -H 'Authorization: Bearer ctd_pat_…' --protocol ctd-obs-uplink.1 wss://relay.example.com/api/v1/apps/<appId>/obs/uplink`,
+  type `0 {"op":"hello","v":1}` and expect `0 {"op":"welcome",…}`; a phone connecting then sends
+  you `0 {"op":"open","ch":1}`.
+- With a phone on mobile data and the OBS computer on another network, CTD Live controls OBS with
+  no port opened anywhere but Relay's.
+- Relay's tests: `server/src/api/obs-uplink.test.ts` (a fake plugin and a fake OBS: round trip,
+  two sessions, the uplink dropping, refusals, fallback, preference, the tunnel listener).
 
 ## 13. Spotify: now playing and song requests (v1.8)
 
@@ -2568,6 +2739,16 @@ In Relay Pro, Relay starts its built-in Overlay itself and links it with no pair
 `apiVersion` stays `1`: every change below is additive, so clients written for an earlier v1
 keep working (ignore event types and fields you don't know). `GET /api/v1/openapi.json` reports
 the revision in `info.version`.
+
+### v1.21
+
+- **OBS uplink (§12.3, additive; Relay Pro):** `GET /apps/{appId}/obs/uplink` (WebSocket, `obs:write`,
+  subprotocol `ctd-obs-uplink.1`): the CTD OBS plugin connects out and keeps it open; Relay opens
+  obs-websocket sessions through it (`<channel> <payload>` text frames, control on channel 0) and
+  uses it before dialling OBS. The plugin answers OBS's challenge itself. Nothing changes for
+  phones on `/obs/socket` (4101–4103 may now come from the uplink, with their reasons).
+- `PUT /apps/{appId}/obs-websocket`: `password: null` takes back a password the plugin shared;
+  the answer has `uplink`. Nothing existing changes.
 
 ### v1.20
 
