@@ -6,14 +6,19 @@
 import path from 'node:path';
 import type { Logger } from 'pino';
 import type { AppConfig } from '../config.js';
+import type { User } from '../../../shared/types.js';
 import { loadStudioConfig, prepareStudioDirs, studioChildEnv, type StudioChildEnv, type StudioConfig } from './config.js';
+import { createStudioIdentity, IDENTITY_FILE_ENV, identitySecretFile, type StudioIdentity } from './identity.js';
 import { createStudioSupervisor, type StudioStatus, type StudioSupervisor, type StudioSupervisorOptions } from './supervisor.js';
 
 export { STUDIO_PREFIX, STUDIO_ROOT_PATHS, type StudioChildEnv } from './config.js';
+export type { StudioIdentity } from './identity.js';
 export type { StudioState, StudioStatus } from './supervisor.js';
 
 export interface Studio {
   readonly config: StudioConfig;
+  /** Relay Pro §2: the signed identity header the proxy adds on /studio/ (identity.ts). */
+  readonly identity: StudioIdentity;
   start(): void;
   stop(): Promise<void>;
   status(): StudioStatus;
@@ -28,6 +33,8 @@ export interface CreateStudioOptions {
   env?: NodeJS.ProcessEnv;
   /** More environment for the child, read at every start (section 3: the internal link). */
   childEnv?: StudioChildEnv[];
+  /** Relay's users, for the identity header's owner (the earliest admin). */
+  users?: () => readonly Pick<User, 'id' | 'role' | 'createdAt'>[];
   cwd?: string;
   /** Tests: supervisor options (timings, the command). */
   supervisor?: Partial<StudioSupervisorOptions>;
@@ -37,6 +44,10 @@ export function createStudio(opts: CreateStudioOptions): Studio {
   const env = opts.env ?? process.env;
   const childEnv: StudioChildEnv[] = [...(opts.childEnv ?? [])];
   const config = loadStudioConfig(env, opts.config, opts.cwd);
+  // Relay Pro §2: one sign-in. The secret's file is made before each start; its path turns on
+  // Overlay's managed mode (its own sign-in off, Relay's identity header taken instead).
+  const identity = createStudioIdentity({ file: identitySecretFile(config.configDir), users: opts.users ?? (() => []) });
+  childEnv.unshift(() => ({ [IDENTITY_FILE_ENV]: identity.file }));
   const supervisor: StudioSupervisor = createStudioSupervisor({
     enabled: config.enabled,
     problem: config.problem,
@@ -46,11 +57,15 @@ export function createStudio(opts: CreateStudioOptions): Studio {
     env: () => studioChildEnv(config, opts.config, env, childEnv),
     port: config.port,
     log: opts.log,
-    prepare: () => prepareStudioDirs(config),
+    prepare: () => {
+      prepareStudioDirs(config);
+      identity.ensure();
+    },
     ...opts.supervisor,
   });
   return {
     config,
+    identity,
     start: () => supervisor.start(),
     stop: () => supervisor.stop(),
     status: () => supervisor.status(),

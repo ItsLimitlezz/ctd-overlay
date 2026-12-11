@@ -8,14 +8,14 @@
 // own names); Origin set to Overlay's own when it was Relay's own (same-origin), else left as it
 // was so Overlay refuses it; X-Forwarded-For/-Proto/-Host as Relay saw the client (Overlay trusts
 // them from loopback: SKP_TRUST_PROXY); X-Forwarded-Prefix for /studio; then
-// studioRequestHeaders(req) (identity.ts). What the client gets: Overlay's answer as it is, with its
-// own security headers instead of Relay's.
+// studioRequestHeaders() (identity.ts): Relay's signed identity header on /studio/ (Relay Pro §2).
+// What the client gets: Overlay's answer as it is, with its own security headers instead of Relay's.
 
 import http, { type IncomingHttpHeaders, type OutgoingHttpHeaders } from 'node:http';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { SESSION_COOKIE } from '../../../shared/api.js';
-import { studioRequestHeaders } from './identity.js';
+import { studioRequestHeaders, type StudioIdentity } from './identity.js';
 import type { StudioStatus } from './supervisor.js';
 
 /** x-skp-* headers that Overlay's own clients send (its admin UI, the skp CLI); every other is stripped. */
@@ -105,11 +105,20 @@ export interface StudioProxyOptions {
   /** The supervisor's status, for the error when Overlay can't be reached; null when the Studio is off. */
   status: () => StudioStatus | null;
   log: Pick<Logger, 'warn' | 'debug'>;
+  /** Relay Pro §2: signs who is asking on /studio/ (identity.ts); null adds nothing. */
+  identity?: StudioIdentity | null;
+  /** How often an open event stream re-checks that its sender is still signed in (ms). */
+  recheckMs?: number;
+}
+
+export interface ForwardOptions {
+  /** For an event stream: false once the person who opened it is no longer signed in (logout, expiry, removed); the stream then ends. */
+  stillAllowed?: () => boolean;
 }
 
 export interface StudioProxy {
   /** Forward this request to Overlay at `path` (with its query). `prefix`: the path Relay serves it under (/studio), or null. */
-  forward(req: FastifyRequest, reply: FastifyReply, path: string, prefix: string | null): void;
+  forward(req: FastifyRequest, reply: FastifyReply, path: string, prefix: string | null, opts?: ForwardOptions): void;
   /** Answer without forwarding (redirects, refusals). */
   answer(reply: FastifyReply, status: number, body: Record<string, unknown> | null, headers?: OutgoingHttpHeaders): void;
   close(): void;
@@ -144,7 +153,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
       }
     },
 
-    forward(req, reply, path, prefix) {
+    forward(req, reply, path, prefix, fwd = {}) {
       reply.hijack();
       const res = reply.raw;
       if (!opts.status()) {
@@ -154,7 +163,7 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
       }
       let headers: OutgoingHttpHeaders;
       try {
-        headers = upstreamHeaders(req, opts.target, prefix, studioRequestHeaders(req));
+        headers = upstreamHeaders(req, opts.target, prefix, studioRequestHeaders(opts.identity ?? null, req, path, prefix));
       } catch (err) {
         opts.log.warn({ error: err instanceof Error ? err.message : String(err) }, 'studio proxy: could not build the request');
         req.raw.resume();
@@ -177,6 +186,20 @@ export function createStudioProxy(opts: StudioProxyOptions): StudioProxy {
         if (String(up.headers['content-type'] ?? '').startsWith('text/event-stream')) {
           res.socket?.setNoDelay(true);
           res.flushHeaders();
+          // Overlay checked the identity once, when the stream opened: Relay ends it when the
+          // person signs out of Relay (or is removed), as Overlay does for its own sessions.
+          const still = fwd.stillAllowed;
+          if (still) {
+            const timer = setInterval(() => {
+              if (!still()) {
+                clearInterval(timer);
+                upstream.destroy();
+                res.destroy();
+              }
+            }, opts.recheckMs ?? 30_000);
+            timer.unref();
+            res.on('close', () => clearInterval(timer));
+          }
         }
         up.on('error', () => res.destroy());
         up.pipe(res);

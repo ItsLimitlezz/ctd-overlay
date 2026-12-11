@@ -311,7 +311,8 @@ export async function createServices(config: AppConfig): Promise<AppServices> {
   // Relay Pro's Studio: CTD Overlay as a child process Relay supervises, served under /studio/
   // (docs/relay-pro/STUDIO.md). Started in main() once Relay listens; never on the streaming path.
   // More environment for the child (read at every start) is added with studio.addChildEnv().
-  bindStudio(services, createStudio({ config, log: log.child({ mod: 'studio' }) }));
+  // Relay Pro §2: the Studio's identity header names the earliest admin as Overlay's owner.
+  bindStudio(services, createStudio({ config, log: log.child({ mod: 'studio' }), users: () => repos.users.list() }));
   return services;
 }
 

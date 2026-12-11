@@ -1,7 +1,8 @@
 // End to end: Relay's app (buildApp) with the real CTD Overlay as its supervised child, reached
-// through Relay's port: the admin UI at /studio/, Overlay's API (signed out, then the owner made
-// through Relay), /o/ at the root, Relay's /healthz reporting it, a killed Overlay restarted by
-// itself, and the 502 once it is stopped. Takes a few seconds (Overlay starts twice).
+// through Relay's port: the admin UI at /studio/, one sign-in (Relay Pro §2: Relay's sign-in asked
+// for, then Overlay takes the Relay user, the first admin its owner, with no setup code of its own),
+// /o/ at the root, Relay's /healthz reporting it, a killed Overlay restarted by itself, and the 502
+// once it is stopped. Takes a few seconds (Overlay starts twice).
 // SKIP_STUDIO_E2E=1 skips it; so does an Overlay that isn't beside Relay (../overlay).
 
 import crypto from 'node:crypto';
@@ -22,7 +23,8 @@ import { buildApp } from '../http/app.js';
 import { createOrchestratorRegistry } from '../orchestrator/registry.js';
 import { createPlatformRegistry } from '../platforms/registry.js';
 import { createSecretBox } from '../security/secretbox.js';
-import type { AppServices } from '../services.js';
+import type { AppServices, Repos } from '../services.js';
+import { SESSION_COOKIE } from '../../../shared/api.js';
 import { bindStudio, createStudio, type Studio } from './index.js';
 import { freePort, waitFor } from './test-helpers.js';
 
@@ -34,7 +36,13 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
   let studio: Studio;
   let url: string;
   let dataDir: string;
+  let repos: Repos;
   const logLines: string[] = [];
+  /** A Relay session cookie for a new user with this role. */
+  const signIn = (username: string, role: 'admin' | 'operator'): string => {
+    const user = repos.users.create({ username, passwordHash: 'x', role });
+    return `${SESSION_COOKIE}=${repos.authSessions.create(user.id, { ip: null, userAgent: null }).token}`;
+  };
 
   beforeAll(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-studio-e2e-'));
@@ -45,15 +53,16 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
         done();
       },
     });
+    const secretBox = createSecretBox(crypto.randomBytes(32));
+    repos = createRepos(openDatabase(':memory:'), secretBox);
     studio = createStudio({
       config: { dataDir, ffmpegBin: 'ffmpeg', logLevel: 'info' },
       log: pino({ level: 'info' }, sink),
+      users: () => repos.users.list(),
       env: { PATH: process.env.PATH, HOME: process.env.HOME, OVERLAY_DIR, OVERLAY_PORT: String(port), SKP_STORE: 'json' },
       supervisor: { readyIntervalMs: 100, backoff: { initialMs: 200, maxMs: 1000, resetAfterMs: 60_000 } },
     });
 
-    const secretBox = createSecretBox(crypto.randomBytes(32));
-    const repos = createRepos(openDatabase(':memory:'), secretBox);
     const config = { tlsMode: 'off', version: '1.2.3', webPort: 8443, httpPort: 8080, trustProxy: false, rtmpPort: 1935, dataDir } as AppConfig;
     const services = {
       config,
@@ -87,37 +96,59 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
     if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
   });
 
-  it('serves the admin UI and Overlay\'s API through Relay\'s port; the owner is made through Relay', async () => {
-    const index = await fetch(`${url}/studio/`);
+  it('asks for Relay\'s sign-in, then serves the admin UI and Overlay\'s API as the Relay user, the first admin the owner', async () => {
+    // Signed out of Relay: a page load goes to Relay's sign-in, an API call gets Relay's 401.
+    const page = await fetch(`${url}/studio/`, { redirect: 'manual', headers: { accept: 'text/html' } });
+    expect(page.status).toBe(302);
+    expect(page.headers.get('location')).toBe('/login?next=%2Fstudio%2F');
+    const signedOut = await fetch(`${url}/studio/api/v1/system/health`);
+    expect(signedOut.status).toBe(401);
+    expect(await signedOut.json()).toEqual({ error: 'Not logged in', code: 'unauthenticated' });
+    // Overlay announced no setup code of its own (managed mode): Relay's is the only one.
+    expect(logLines.some((l) => /setup code/i.test(l))).toBe(false);
+
+    const owner = signIn('Juan', 'admin');
+    const index = await fetch(`${url}/studio/`, { headers: { cookie: owner } });
     expect(index.status).toBe(200);
     const html = await index.text();
     expect(html).toContain('<title>CTD Overlay</title>');
     expect(html).toContain('src="ui/app.js"');
     // Overlay's own admin headers, not Relay's.
     expect(index.headers.get('content-security-policy')).toContain("frame-src 'self'");
-    const appJs = await fetch(`${url}/studio/ui/app.js`);
+    const appJs = await fetch(`${url}/studio/ui/app.js`, { headers: { cookie: owner } });
     expect(appJs.status).toBe(200);
     expect(appJs.headers.get('content-type')).toMatch(/^text\/javascript/);
 
-    // Overlay's API answers (signed out: Overlay's own 401).
-    const signedOut = await fetch(`${url}/studio/api/v1/system/health`);
-    expect(signedOut.status).toBe(401);
-    expect(signedOut.headers.get('content-type')).toMatch(/problem\+json/);
+    // No second sign-in: Overlay takes the Relay user, the one who set Relay Pro up as its owner.
+    const session = await fetch(`${url}/studio/api/v1/auth/session`, { headers: { cookie: owner } });
+    expect(session.status).toBe(200);
+    const me = (await session.json()) as { via: string; role: string; managed: boolean; csrf: string; user: { username: string } };
+    expect(me).toMatchObject({ via: 'relay', role: 'owner', managed: true, user: { username: 'juan' } });
+    expect((await fetch(`${url}/studio/api/v1/system/health`, { headers: { cookie: owner } })).status).toBe(200);
+    expect(await (await fetch(`${url}/studio/api/v1/setup`, { headers: { cookie: owner } })).json()).toEqual({ needed: false });
 
-    // The owner, with the setup code Overlay printed (into Relay's log).
-    const line = logLines.find((l) => l.includes('setup code'));
-    const code = /setup code: (\S+)/.exec(line ?? '')?.[1];
-    expect(code, 'the setup code in Relay\'s log').toBeTruthy();
-    const made = await fetch(`${url}/studio/api/v1/setup`, { method: 'POST', headers: { origin: url, 'content-type': 'application/json' }, body: JSON.stringify({ code, username: 'juan', password: 'correct horse battery staple' }) });
-    expect(made.status).toBe(201);
-    const cookie = made.headers.get('set-cookie')!.split(';')[0]!;
-    const health = await fetch(`${url}/studio/api/v1/system/health`, { headers: { cookie } });
-    expect(health.status).toBe(200);
-    expect(await health.json()).toMatchObject({ status: 'ok' });
+    // Another admin is an admin, an operator an operator.
+    const admin = await (await fetch(`${url}/studio/api/v1/auth/session`, { headers: { cookie: signIn('sam', 'admin') } })).json();
+    expect(admin).toMatchObject({ via: 'relay', role: 'admin' });
+    const operator = await (await fetch(`${url}/studio/api/v1/auth/session`, { headers: { cookie: signIn('alex', 'operator') } })).json();
+    expect(operator).toMatchObject({ via: 'relay', role: 'operator' });
 
+    // A change needs Overlay's CSRF header (derived from the Relay session).
+    const prefs = (headers: Record<string, string>) => fetch(`${url}/studio/api/v1/auth/preferences`, { method: 'PUT', headers: { cookie: owner, origin: url, 'content-type': 'application/json', ...headers }, body: JSON.stringify({ theme: 'dark' }) });
+    expect((await prefs({})).status).toBe(403);
+    expect((await prefs({ 'x-skp-csrf': me.csrf })).status).toBe(200);
     // A cross-site page can't use the session through Relay: Overlay refuses its Origin.
-    const csrf = await fetch(`${url}/studio/api/v1/system/settings`, { method: 'PUT', headers: { cookie, origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{}' });
-    expect(csrf.status).toBe(403);
+    expect((await prefs({ 'x-skp-csrf': me.csrf, origin: 'https://evil.example' })).status).toBe(403);
+
+    // A client's own identity header never gets through: an operator claiming to be someone else
+    // is still the operator, and nobody signed in gets nothing.
+    const opCookie = signIn('lee', 'operator');
+    const forged = await fetch(`${url}/studio/api/v1/auth/session`, { headers: { cookie: opCookie, 'x-relaypro-identity': 'v1.e30.AAAA' } });
+    expect(await forged.json()).toMatchObject({ role: 'operator', user: { username: 'lee' } });
+    expect((await fetch(`${url}/studio/api/v1/users`, { headers: { 'x-relaypro-identity': 'v1.e30.AAAA' } })).status).toBe(401);
+
+    // The secret Overlay checks with: Relay's file, 0600.
+    expect(fs.statSync(studio.identity.file).mode & 0o777).toBe(0o600);
   });
 
   it('serves /o/ at the root, and Relay\'s /healthz says the Studio runs', async () => {
@@ -135,11 +166,11 @@ describe.skipIf(skip)('Studio end to end: Relay with the real Overlay', () => {
     await waitFor(() => studio.status().restarts === 1 && studio.status().state === 'running', 30_000, 'Overlay to run again');
     expect(studio.status().pid).not.toBe(pid);
     expect(studio.status().lastExit).toMatchObject({ signal: 'SIGKILL' });
-    expect((await fetch(`${url}/studio/`)).status).toBe(200);
+    expect((await fetch(`${url}/studio/`, { headers: { cookie: signIn('kim', 'operator') } })).status).toBe(200);
 
     await studio.stop();
     expect(studio.status().state).toBe('stopped');
-    const down = await fetch(`${url}/studio/api/v1/system/health`);
+    const down = await fetch(`${url}/studio/api/v1/system/health`, { headers: { cookie: signIn('lou', 'operator') } });
     expect(down.status).toBe(502);
     expect(await down.json()).toMatchObject({ code: 'studio_unavailable', studio: { state: 'stopped' } });
     // Relay itself carries on.

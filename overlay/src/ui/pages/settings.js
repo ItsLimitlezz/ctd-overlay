@@ -436,6 +436,19 @@ async function accountTab(panel, ctx, life) {
   if (!life.alive) return;
   let me = session?.user || ctx.session?.user || {};
 
+  // Relay Pro (managed mode): signed in through Relay Pro, whose account this is. Its password,
+  // two-factor and sessions are Relay Pro's; signing out is too.
+  if (session?.via === 'relay') {
+    const relayRole = me.role || session.role;
+    mount(panel, h('div.stack', headed('You', h('a.btn', { href: '/' }, 'Open Relay Pro'),
+      kv([
+        ['Username', me.username || 'Unknown'],
+        ['Role', [h('strong', roleLabel(relayRole)), ROLES[relayRole] ? [h('br'), h('span.small.muted', ROLES[relayRole].text)] : null]],
+      ]),
+      h('p.small.muted', 'You are signed in through Relay Pro. Your password, two-factor and sessions are Relay Pro\'s: change them, or sign out, there.'))));
+    return;
+  }
+
   const sessions = sessionsCard(life);
   const signOut = h('button.btn', {
     type: 'button',

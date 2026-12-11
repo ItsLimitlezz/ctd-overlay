@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSearch, matchRoute, normalizePath, ROUTES, safeReturnPath, withStickyParams } from './router';
+import { buildSearch, isServerPage, matchRoute, nextFromQuery, normalizePath, ROUTES, safeReturnPath, withStickyParams } from './router';
 
 describe('router helpers', () => {
   it('matches known routes and falls back to the dashboard', () => {
@@ -58,5 +58,19 @@ describe('router helpers', () => {
   it('builds query strings', () => {
     expect(buildSearch({ tab: 'users', empty: '', none: null, n: 2 })).toBe('?tab=users&n=2');
     expect(buildSearch({})).toBe('');
+  });
+
+  it('after sign-in, goes back to the Studio only (Relay Pro: /login?next=/studio/…)', () => {
+    expect(isServerPage('/studio')).toBe(true);
+    expect(isServerPage('/studio/x')).toBe(true);
+    expect(isServerPage('/studios')).toBe(false);
+    expect(nextFromQuery('?next=%2Fstudio%2Fsettings%3Ftab%3Daccount')).toBe('/studio/settings?tab=account');
+    expect(nextFromQuery('?next=/studio/')).toBe('/studio/');
+    expect(nextFromQuery('?next=/chat')).toBeNull();
+    expect(nextFromQuery('?next=//evil.example/studio/')).toBeNull();
+    expect(nextFromQuery('?next=https://evil.example/studio/')).toBeNull();
+    expect(nextFromQuery('?next=/studio/%5C..')).toBeNull(); // a backslash, decoded
+    expect(nextFromQuery('?next=/studio\\evil')).toBeNull();
+    expect(nextFromQuery('')).toBeNull();
   });
 });

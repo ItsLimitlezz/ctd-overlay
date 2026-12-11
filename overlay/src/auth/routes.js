@@ -50,7 +50,9 @@ export function createGuard({ auth, hosts }) {
     }
     // A cookie rides along with any request the browser makes, so a change made with one must
     // carry the session's CSRF token too (07 §7.3); a token in a header can't be sent by a page.
-    if (who.kind === 'session' && !SAFE.has(req.method)) {
+    // Through Relay Pro (managed mode) the same: Relay's session cookie rides along too, and its
+    // CSRF token here is derived from that session (auth/relay-identity.js csrfFor).
+    if ((who.kind === 'session' || who.kind === 'relay') && !SAFE.has(req.method)) {
       const sent = req.headers['x-skp-csrf'];
       if (typeof sent !== 'string' || !safeEqual(sent, who.csrf)) {
         sendProblem(res, 403, TITLES[403], 'Send the X-SKP-CSRF header with the token from GET /api/v1/auth/session.', { type: problemType('csrf') });

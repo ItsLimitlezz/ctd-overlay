@@ -3,18 +3,27 @@
 // forwarding and identity headers stripped, Host and Origin its own, Relay's session cookie
 // dropped), Overlay's own answer headers, bodies over Relay's body limit, Server-Sent Events as
 // they come, a closed client closing the upstream request, and the JSON errors when Overlay is
-// down (502) or the Studio is off (503).
+// down (502) or the Studio is off (503). Relay Pro §2: /studio/ needs a Relay sign-in (a page load
+// goes to Relay's sign-in, an API call gets 401, Overlay's own tokens pass), the signed identity
+// header Overlay gets, a client's own x-relaypro-* never reaching it, and an event stream ended once
+// its Relay session is.
 
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { silentLog } from '../api/test-helpers.js';
-import type { AppServices } from '../services.js';
+import type { User } from '../../../shared/types.js';
+import type { AppServices, AuthSessionRecord } from '../services.js';
+import { createStudioIdentity, IDENTITY_HEADER, type IdentityClaims } from './identity.js';
 import { bindStudio, type Studio } from './index.js';
 import { upstreamHeaders, withoutRelayCookie } from './proxy.js';
-import studioRoutes, { normalizedTarget } from './routes.js';
+import studioRoutes, { carriesOverlayToken, normalizedTarget, setStudioStreamRecheckMs } from './routes.js';
 import type { StudioStatus } from './supervisor.js';
 import { freePort, waitFor } from './test-helpers.js';
 
@@ -73,13 +82,53 @@ afterEach(() => {
   seen.length = 0;
 });
 
+const secretDir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-studio-identity-'));
+afterAll(() => fs.rmSync(secretDir, { recursive: true, force: true }));
+
+const OWNER: User = { id: 'u-owner', username: 'Juan', role: 'admin', totpEnabled: false, createdAt: '2026-01-01T00:00:00.000Z', lastLoginAt: null };
+const ADMIN: User = { id: 'u-admin', username: 'sam', role: 'admin', totpEnabled: false, createdAt: '2026-02-01T00:00:00.000Z', lastLoginAt: null };
+const OPERATOR: User = { id: 'u-op', username: 'alex', role: 'operator', totpEnabled: false, createdAt: '2025-12-01T00:00:00.000Z', lastLoginAt: null };
+const USERS = [OPERATOR, OWNER, ADMIN];
+const sessionOf = (user: User): AuthSessionRecord => ({ id: `hash-of-${user.id}`, userId: user.id, csrfToken: 'relay-csrf', createdAt: '', lastSeenAt: '', expiresAt: '', ip: null, userAgent: null });
+
+/** The claims of a signed header, after checking its MAC with the secret in `file`. */
+function verified(header: unknown, file: string): IdentityClaims {
+  const [v, payload, mac] = String(header).split('.');
+  expect(v).toBe('v1');
+  const secret = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'hex');
+  const want = crypto.createHmac('sha256', secret).update(`v1.${payload}`).digest('base64url');
+  expect(mac).toBe(want);
+  return JSON.parse(Buffer.from(payload!, 'base64url').toString('utf8')) as IdentityClaims;
+}
+
 const running: StudioStatus = { state: 'running', pid: 1234, port: 0, restarts: 0, lastExit: null, problem: null, since: new Date().toISOString() };
 
-async function relay(opts: { enabled?: boolean; port?: number; status?: StudioStatus; bind?: boolean } = {}): Promise<{ app: FastifyInstance; url: string }> {
-  const services = { log: silentLog } as unknown as AppServices;
+interface RelayOptions {
+  enabled?: boolean;
+  port?: number;
+  status?: StudioStatus;
+  bind?: boolean;
+  /** Who is signed in to Relay (null: nobody); the stand-in for Relay's auth plugin. Default: the owner. */
+  user?: User | null;
+  /** Whether the Relay session is still there (sessionRevalidator). */
+  alive?: () => boolean;
+}
+
+async function relay(opts: RelayOptions = {}): Promise<{ app: FastifyInstance; url: string; secretFile: string }> {
+  const user = opts.user === undefined ? OWNER : opts.user;
+  const alive = opts.alive ?? (() => true);
+  const repos = {
+    authSessions: { peek: () => (alive() && user ? sessionOf(user) : null), touch: () => null },
+    users: { get: (id: string) => USERS.find((u) => u.id === id) ?? null, list: () => USERS },
+  };
+  const services = { log: silentLog, repos } as unknown as AppServices;
+  const secretFile = path.join(secretDir, `${crypto.randomUUID()}.key`);
   if (opts.bind !== false) {
+    const identity = createStudioIdentity({ file: secretFile, users: () => USERS });
+    identity.ensure();
     const studio: Studio = {
       config: { enabled: opts.enabled ?? true, problem: null, overlayDir: '/x', entry: '/x/src/main.js', port: opts.port ?? upstreamPort, dataDir: '/d/overlay', configDir: '/d/overlay-config' },
+      identity,
       start: () => {},
       stop: async () => {},
       status: () => opts.status ?? running,
@@ -89,10 +138,19 @@ async function relay(opts: { enabled?: boolean; port?: number; status?: StudioSt
   }
   const app = Fastify({ bodyLimit: 1024 * 1024 });
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], frameAncestors: ["'none'"] } } });
+  app.decorateRequest('user', null);
+  app.decorateRequest('authSession', null);
+  app.addHook('onRequest', async (req) => {
+    if (user) {
+      (req as unknown as { cookies: Record<string, string> }).cookies = { ctd_session: 'relay-session' };
+      req.user = user;
+      req.authSession = sessionOf(user);
+    }
+  });
   app.get('/api/own', async () => ({ relay: true }));
   await app.register(studioRoutes, { services });
   await app.listen({ host: '127.0.0.1', port: 0 });
-  return { app, url: `http://127.0.0.1:${(app.server.address() as AddressInfo).port}` };
+  return { app, url: `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`, secretFile };
 }
 
 function raw(base: string, path: string, opts: { method?: string; headers?: http.OutgoingHttpHeaders; body?: string } = {}): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -113,8 +171,9 @@ function raw(base: string, path: string, opts: { method?: string; headers?: http
 describe('studio proxy', () => {
   let app: FastifyInstance;
   let url: string;
+  let secretFile: string;
   beforeAll(async () => {
-    ({ app, url } = await relay());
+    ({ app, url, secretFile } = await relay());
   });
   afterAll(async () => {
     await app.close();
@@ -194,7 +253,9 @@ describe('studio proxy', () => {
     expect(h['x-forwarded-prefix']).toBe('/studio');
     expect(h.forwarded).toBeUndefined();
     expect(h['x-real-ip']).toBeUndefined();
-    expect(h['x-relaypro-identity']).toBeUndefined();
+    // The client's x-relaypro-identity never reaches Overlay: only the one Relay signed, for this request.
+    expect(h['x-relaypro-identity']).not.toBe('admin');
+    expect(verified(h['x-relaypro-identity'], secretFile)).toMatchObject({ uid: OWNER.id, m: 'POST', p: '/api/v1/media' });
     expect(h['x-skp-identity']).toBeUndefined();
     expect(h['x-skp-csrf']).toBe('csrf-token');
     expect(h['x-skp-filename']).toBe('logo.png');
@@ -265,6 +326,117 @@ describe('studio proxy', () => {
     expect(seen.at(-1)!.method).toBe('DELETE');
     const head = await fetch(`${url}/o/diag`, { method: 'HEAD' });
     expect(head.status).toBe(200);
+  });
+});
+
+describe('studio proxy: one sign-in (Relay Pro §2)', () => {
+  it('signed out: a page load goes to Relay\'s sign-in, an API call gets 401, nothing reaches Overlay', async () => {
+    const { app, url } = await relay({ user: null });
+    try {
+      const page = await fetch(`${url}/studio/settings?tab=account`, { redirect: 'manual', headers: { accept: 'text/html,application/xhtml+xml' } });
+      expect(page.status).toBe(302);
+      expect(page.headers.get('location')).toBe('/login?next=%2Fstudio%2Fsettings%3Ftab%3Daccount');
+      const nav = await fetch(`${url}/studio/`, { redirect: 'manual', headers: { 'sec-fetch-dest': 'document' } });
+      expect(nav.status).toBe(302);
+      const api = await fetch(`${url}/studio/api/v1/auth/session`);
+      expect(api.status).toBe(401);
+      expect(await api.json()).toEqual({ error: 'Not logged in', code: 'unauthenticated' });
+      const script = await fetch(`${url}/studio/ui/app.js`, { headers: { 'sec-fetch-dest': 'script', accept: 'text/html' } });
+      expect(script.status).toBe(401);
+      // A forged identity header changes nothing.
+      const forged = await fetch(`${url}/studio/api/v1/users`, { method: 'POST', headers: { [IDENTITY_HEADER]: 'v1.e30.AAAA', 'content-type': 'application/json' }, body: '{}' });
+      expect(forged.status).toBe(401);
+      expect(seen).toHaveLength(0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('signed out: overlay pages, the SDK and media stay as they are (their URLs carry their own keys)', async () => {
+    const { app, url } = await relay({ user: null });
+    try {
+      for (const p of ['/o/diag?key=k', '/sdk/sk.js', '/media/f1/logo.png']) {
+        expect((await fetch(`${url}${p}`)).status, p).toBe(200);
+        expect(seen.at(-1)!.headers[IDENTITY_HEADER], p).toBeUndefined();
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('Overlay\'s own API tokens keep working on /studio/api/ (Overlay checks them), without an identity', async () => {
+    const { app, url } = await relay({ user: null });
+    try {
+      const res = await fetch(`${url}/studio/api/v1/overlays`, { headers: { authorization: 'Bearer skp_pat_0123456789abcdef' } });
+      expect(res.status).toBe(200);
+      const h = seen.at(-1)!.headers;
+      expect(h.authorization).toBe('Bearer skp_pat_0123456789abcdef');
+      expect(h[IDENTITY_HEADER]).toBeUndefined();
+      // Not the command line's local token, not a page, not something else.
+      expect((await fetch(`${url}/studio/api/v1/overlays`, { headers: { authorization: 'Bearer skp_cli_abc' } })).status).toBe(401);
+      expect((await fetch(`${url}/studio/ui/app.js`, { headers: { authorization: 'Bearer skp_pat_abc' } })).status).toBe(401);
+      expect((await fetch(`${url}/studio/api/v1/overlays`, { headers: { authorization: 'Basic skp_pat_abc' } })).status).toBe(401);
+    } finally {
+      await app.close();
+    }
+    expect(carriesOverlayToken({ headers: { authorization: 'Bearer skp_pat_x' } }, '/api/v1/x')).toBe(true);
+    expect(carriesOverlayToken({ headers: { authorization: 'Bearer skp_pat_x' } }, '/ui/x')).toBe(false);
+  });
+
+  it('signs who is asking: Relay user id, name, role, owner (the earliest admin), the session, the request', async () => {
+    const cases: [User, Partial<IdentityClaims>][] = [
+      [OWNER, { uid: OWNER.id, name: 'Juan', role: 'admin', owner: true }],
+      [ADMIN, { uid: ADMIN.id, name: 'sam', role: 'admin', owner: false }],
+      // The operator is older than every admin: never the owner.
+      [OPERATOR, { uid: OPERATOR.id, name: 'alex', role: 'operator', owner: false }],
+    ];
+    for (const [user, want] of cases) {
+      const { app, url, secretFile } = await relay({ user });
+      try {
+        const before = Date.now();
+        await fetch(`${url}/studio/api/v1/shows?limit=5`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{}' });
+        const claims = verified(seen.at(-1)!.headers[IDENTITY_HEADER], secretFile);
+        expect(claims).toMatchObject({ v: 1, ...want, m: 'PATCH', p: '/api/v1/shows?limit=5' });
+        expect(claims.iat).toBeGreaterThanOrEqual(before);
+        expect(claims.exp - claims.iat).toBe(30_000);
+        expect(claims.jti).toMatch(/^[A-Za-z0-9_-]{22}$/);
+        expect(claims.sid).toMatch(/^[A-Za-z0-9_-]{32}$/);
+        expect(claims.sid).not.toContain(sessionOf(user).id);
+      } finally {
+        await app.close();
+      }
+    }
+    // Each request its own header (a new jti), never one reused.
+    const { app, url, secretFile } = await relay();
+    try {
+      await fetch(`${url}/studio/api/v1/x`);
+      await fetch(`${url}/studio/api/v1/x`);
+      const [a, b] = seen.slice(-2).map((r) => verified(r.headers[IDENTITY_HEADER], secretFile));
+      expect(a!.jti).not.toBe(b!.jti);
+      expect(fs.statSync(secretFile).mode & 0o777).toBe(0o600);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends an open event stream once its Relay session has ended', async () => {
+    let alive = true;
+    setStudioStreamRecheckMs(50);
+    const { app, url } = await relay({ alive: () => alive });
+    setStudioStreamRecheckMs(30_000);
+    try {
+      sseClosed = false;
+      const res = await fetch(`${url}/studio/api/v1/events`);
+      const reader = res.body!.getReader();
+      await reader.read();
+      await new Promise((r) => setTimeout(r, 150));
+      expect(sseClosed, 'still open while signed in').toBe(false);
+      alive = false;
+      await waitFor(() => sseClosed, 5000, 'the upstream stream to close');
+      await expect(reader.read()).rejects.toThrow();
+    } finally {
+      await app.close();
+    }
   });
 });
 
