@@ -2,17 +2,25 @@
 // them into the new one.
 //
 // - A SQLite database (any file that starts with SQLite's header, wherever it is) is copied with
-//   VACUUM INTO, never byte for byte: the copy is one consistent snapshot. A database that was
-//   closed cleanly (no -wal or hot -journal beside it) is opened `immutable`: SQLite then takes no
-//   lock and makes no -wal/-shm file beside it, so the old directory isn't touched at all. One with
-//   a -wal beside it belongs to an app that is running (or was killed): refused unless `live`, which
-//   reads it read-only through SQLite's own locking (SQLite may then make or update the -shm
-//   shared-memory index beside it, as any reader does; the database itself is never written).
+//   VACUUM INTO, never byte for byte: the copy is one consistent snapshot. How the original is read
+//   (SourceDbs):
+//   - closed cleanly (no -wal or hot -journal beside it): opened `immutable`, so SQLite takes no
+//     lock and makes no -wal/-shm file beside it: the old directory isn't touched at all;
+//   - with a -wal (or hot -journal) left beside it by an app that is stopped (CTD Relay 0.2.120 and
+//     older never closed app.db, so a cleanly stopped Relay leaves one): the database and its
+//     -wal/-shm/-journal are copied byte for byte into a scratch directory of the import's own
+//     (checked unchanged while they were copied), and that copy is opened normally: SQLite replays
+//     the WAL there, PRAGMA quick_check checks it, and VACUUM INTO reads from it. The old directory
+//     is still not touched;
+//   - `live` (the old app may still be running): read-only through SQLite's own locking (SQLite may
+//     then make or update the -shm shared-memory index beside it, as any reader does; the database
+//     itself is never written).
 // - Every other regular file is copied with its mode; directories are made as they come. Symbolic
 //   links and special files are left out (and said).
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
@@ -53,32 +61,108 @@ export function hasOpenJournal(file: string): boolean {
   return false;
 }
 
-/**
- * Opens a database to read, changing nothing beside it when it was closed cleanly (see the top of
- * this file). Throws an ImportError for a database in use, unless `live`.
- */
-export function openSourceDb(file: string, live: boolean): DatabaseSync {
-  if (!hasOpenJournal(file)) {
-    const url = pathToFileURL(file);
-    url.searchParams.set('immutable', '1');
-    return new DatabaseSync(url, { readOnly: true });
-  }
-  if (!live) {
-    throw new ImportError(
-      `${file} is in use: the app that owns it is running, or was stopped without shutting down (a ${path.basename(file)}-wal is beside it). ` +
-        'Stop the old app (TrueNAS: Apps → Stop) and run this again. If it is stopped and the file is still there, add --live: the database is then read through SQLite\'s own locking (a consistent copy, but SQLite may touch its -shm file beside it).',
-    );
-  }
-  return new DatabaseSync(file, { readOnly: true, timeout: 10_000 });
+export interface SourceDbsOptions {
+  /** The old app may still be running: read through SQLite's locking (see the top of this file). */
+  live: boolean;
+  /**
+   * Where the scratch directory for replaying a leftover -wal goes (made only when one is found, and
+   * removed by dispose()); default: a new directory under the system's temporary directory.
+   */
+  scratch?: () => string;
 }
 
-/** Copies the database `src` to `dest` (which must not exist) as one consistent snapshot. */
-export function copySqlite(src: string, dest: string, live: boolean): void {
-  const db = openSourceDb(src, live);
+/** The old databases, read without changing anything beside them (see the top of this file). */
+export class SourceDbs {
+  readonly live: boolean;
+  /** Databases found with a -wal (or hot journal) beside them, replayed in a copy (not live). */
+  readonly replayed: string[] = [];
+  private readonly scratchOf: () => string;
+  private scratchDir: string | null = null;
+  private readonly copies = new Map<string, string>();
+
+  constructor(opts: SourceDbsOptions) {
+    this.live = opts.live;
+    this.scratchOf = opts.scratch ?? (() => fs.mkdtempSync(path.join(os.tmpdir(), 'relay-pro-import-')));
+  }
+
+  /** Opens `file` to read. */
+  open(file: string): DatabaseSync {
+    if (!hasOpenJournal(file)) {
+      const url = pathToFileURL(file);
+      url.searchParams.set('immutable', '1');
+      return new DatabaseSync(url, { readOnly: true });
+    }
+    if (this.live) return new DatabaseSync(file, { readOnly: true, timeout: 10_000 });
+    return new DatabaseSync(this.replayedCopy(file)); // the import's own copy, WAL replayed
+  }
+
+  /** Copies the database `src` to `dest` (which must not exist) as one consistent snapshot. */
+  copy(src: string, dest: string): void {
+    const db = this.open(src);
+    try {
+      db.prepare('VACUUM INTO ?').run(dest);
+    } finally {
+      db.close();
+    }
+  }
+
+  /** Removes the scratch directory (the replayed copies). */
+  dispose(): void {
+    if (this.scratchDir) fs.rmSync(this.scratchDir, { recursive: true, force: true });
+    this.scratchDir = null;
+    this.copies.clear();
+  }
+
+  /**
+   * `file` with its -wal/-shm/-journal copied byte for byte into the scratch directory, then opened
+   * there once normally: SQLite replays the WAL (or rolls back the hot journal) in the copy and
+   * PRAGMA quick_check checks it. Made once per file.
+   */
+  private replayedCopy(file: string): string {
+    const done = this.copies.get(file);
+    if (done) return done;
+    if (!this.scratchDir) {
+      this.scratchDir = this.scratchOf();
+      fs.mkdirSync(this.scratchDir, { recursive: true, mode: 0o700 });
+    }
+    const dir = path.join(this.scratchDir, String(this.copies.size + 1));
+    fs.mkdirSync(dir, { mode: 0o700 });
+    const dest = path.join(dir, path.basename(file));
+    const parts = ['', ...SIDE_FILES].filter((s) => fs.existsSync(file + s));
+    const before = parts.map((s) => fileStamp(file + s));
+    for (const s of parts) {
+      fs.copyFileSync(file + s, dest + s);
+      fs.chmodSync(dest + s, 0o600); // a read-only source's mode would stop SQLite replaying the copy
+    }
+    const after = parts.map((s) => fileStamp(file + s));
+    if (before.join() !== after.join()) {
+      throw new ImportError(
+        `${file} changed while it was being copied: the app that owns it is still running. Stop the old app (TrueNAS: Apps → Stop) and run this again; if it can't be stopped, add --live (the database is then read through SQLite's own locking).`,
+      );
+    }
+    const db = new DatabaseSync(dest, { timeout: 10_000 });
+    try {
+      const check = db.prepare('PRAGMA quick_check').all().map((r) => String(Object.values(r)[0]));
+      if (check.length !== 1 || check[0] !== 'ok') {
+        throw new ImportError(`${file} with the -wal beside it doesn't read as a sound database (SQLite's quick_check: ${check.slice(0, 3).join('; ')}). Nothing was changed; start the old app once and stop it again, then run this again.`);
+      }
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    } finally {
+      db.close();
+    }
+    this.copies.set(file, dest);
+    this.replayed.push(file);
+    return dest;
+  }
+}
+
+/** Size and modification time, to tell whether a file changed while it was copied. */
+function fileStamp(file: string): string {
   try {
-    db.prepare('VACUUM INTO ?').run(dest);
-  } finally {
-    db.close();
+    const st = fs.statSync(file);
+    return `${st.size}:${st.mtimeMs}`;
+  } catch {
+    return 'gone';
   }
 }
 
@@ -88,7 +172,7 @@ export interface TreeEntry {
   kind: 'dir' | 'file' | 'sqlite';
   size: number;
   mode: number;
-  /** sqlite only: has a -wal / hot journal beside it (in use). */
+  /** sqlite only: has a -wal / hot journal beside it (an app that is running, or was stopped without closing it). */
   inUse?: boolean;
 }
 
@@ -150,7 +234,7 @@ export function walkTree(root: string, skip: (rel: string, isDir: boolean) => st
 }
 
 /** Copies `tree` into `destRoot` (made if missing). Files are never overwritten. */
-export function copyTree(tree: Tree, destRoot: string, live: boolean): void {
+export function copyTree(tree: Tree, destRoot: string, sources: SourceDbs): void {
   fs.mkdirSync(destRoot, { recursive: true, mode: 0o700 });
   const dirs: [string, number][] = [];
   for (const e of tree.entries) {
@@ -160,8 +244,8 @@ export function copyTree(tree: Tree, destRoot: string, live: boolean): void {
       fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
       dirs.push([dest, (e.mode & 0o777) | 0o700]);
     } else if (e.kind === 'sqlite') {
-      copySqlite(src, dest, live);
-      fs.chmodSync(dest, e.mode || 0o600);
+      sources.copy(src, dest);
+      fs.chmodSync(dest, 0o600); // password and token hashes: owner only, as Relay Pro makes its databases
     } else {
       fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
       fs.chmodSync(dest, e.mode || 0o600);

@@ -100,6 +100,7 @@ What Overlay gets (`studio/config.ts`, `studioChildEnv`):
 | `SKP_HOST` | `0.0.0.0` unless set (the proxy connects to 127.0.0.1, so it must include loopback) |
 | `SKP_FFMPEG` | Relay's `FFMPEG_BIN` unless set |
 | `SKP_LOG_LEVEL` | from Relay's `LOG_LEVEL` unless set |
+| `SKP_HOSTS` | unless set (in Relay's environment or `hosts` in Overlay's `config.json`), what Relay knows: the OBS ingest host setting, `LAN_HTTP_HOST`, this machine's LAN addresses (not inside a container), the public address' host; LAN ones first (`studio/hosts.ts`, read at every start). Overlay builds the overlay URLs it shares with CTD OBS for them |
 | `SKP_RELAY_IDENTITY_FILE` | `$DATA_DIR/overlay-config/relay-identity.key` (0600): the identity header's secret; turns on Overlay's managed mode ([SIGN-IN.md](SIGN-IN.md)) |
 
 Nothing else of Relay's environment reaches Overlay (only `PATH`, `HOME`, `TZ`, locale and the

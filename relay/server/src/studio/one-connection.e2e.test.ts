@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE_ID } from '../../../shared/types.js';
 import { obsWebhooksFor } from '../api/obs-webhook.js';
 import { createTestApi, silentLog, type TestApi } from '../api/test-helpers.js';
+import { studioChildEnv } from './config.js';
+import { studioHostsEnv } from './hosts.js';
 import { internalLinkEnv, startInternalLink } from './internal-link.js';
 
 const OVERLAY = path.resolve(import.meta.dirname, '../../../../overlay');
@@ -93,5 +95,32 @@ describe.skipIf(!hasOverlay)('one connection for CTD OBS and the phone (Relay + 
     await until(() => feed()['obs.streaming'] === true && feed()['obs.scene'] === 'Live', 10_000, 'obs.streaming and the scene');
     expect((await call({ recording: false })).statusCode).toBe(202);
     await until(() => feed()['obs.recording'] === false, 10_000, 'recording stopped');
+  });
+
+  it('without SKP_HOSTS (an imported Overlay), Relay\'s default gives the hub app its overlays\' resources', { timeout: 60_000 }, async () => {
+    link = await startInternalLink({ repos: t.repos, config: { dataDir: path.join(root, 'relay') }, log: silentLog }, t.app, { port: 0 });
+
+    // The child's environment exactly as the Studio builds it (studio/config.ts + main.ts), with no
+    // SKP_HOSTS from the operator: Relay knows its LAN address.
+    const studio = { dataDir: path.join(root, 'overlay', 'data'), configDir: path.join(root, 'overlay', 'config'), port: 4848 };
+    const parentEnv = { SKP_HOST: '127.0.0.1' };
+    const hosts = studioHostsEnv({ env: parentEnv, configDir: studio.configDir, sources: () => ({ ingestHost: '', publicBaseUrl: 'https://relay.example.com', localAddresses: ['192.168.1.50'], inContainer: false }) });
+    const env = studioChildEnv(studio, { ffmpegBin: 'ffmpeg', logLevel: 'error' }, parentEnv, [hosts, () => ({ ...internalLinkEnv() })]);
+    expect(env.SKP_HOSTS).toBe('192.168.1.50,relay.example.com');
+
+    const { loadConfig } = await load('src/config.js');
+    const { startPlatform } = await load('src/app.js');
+    const { createLogger } = await load('src/log.js');
+    const config = loadConfig({ argv: ['--port', '0'], env });
+    platform = await startPlatform(config, { log: createLogger({ level: 'error', write: () => {} }), templateDirs: [path.join(OVERLAY, 'test', 'fixtures', 'templates')] });
+
+    const builtIn = () => (platform.connectors.list() as Loose[]).find((c) => c.builtIn === true);
+    await until(() => ['connected', 'degraded'].includes(builtIn()?.health?.status), 15_000, 'the built-in connection');
+    platform.overlays.create({ slug: 'chat', template: { id: 'dev.skp.testbed', version: '1.0.0' }, settings: {}, connections: 'all' });
+    await until(() => (t.services.apps.get('ctd-overlay')?.resources.length ?? 0) > 0, 15_000, 'resources in the hub');
+    const app = t.services.apps.get('ctd-overlay')!;
+    expect(app.resources[0]).toMatchObject({ type: 'overlay' });
+    expect(JSON.stringify(app.resources[0])).toContain('http://192.168.1.50:');
+    expect(JSON.stringify(builtIn())).not.toContain('set SKP_HOSTS');
   });
 });
