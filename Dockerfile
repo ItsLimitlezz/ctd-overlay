@@ -13,6 +13,8 @@
 # Node >= 24.7 is required (node:sqlite, crypto.argon2). Bump the tag below for Node security releases:
 # https://hub.docker.com/_/node/tags?name=24-bookworm-slim
 ARG NODE_IMAGE=node:24.21.0-bookworm-slim
+# The SRTLA receiver's pinned commit (BELABOX/srtla): built in the srtla stage, recorded in tools/versions.json.
+ARG SRTLA_COMMIT=37862da3d0c13b46956efd3f88877053293d97d6
 
 # ---------------------------------------------------------------------------------------------------
 # 1. deps: Relay's dependencies (dev included) for the build, on the build machine's architecture.
@@ -48,6 +50,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # ---------------------------------------------------------------------------------------------------
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS tools
 ARG TARGETARCH
+ARG SRTLA_COMMIT
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tar xz-utils \
  && rm -rf /var/lib/apt/lists/*
@@ -60,13 +63,13 @@ RUN set -eu; \
       arm64) arch=arm64 ;; \
       *) echo "Unsupported architecture: $arch (supported: amd64, arm64)" >&2; exit 1 ;; \
     esac; \
-    node scripts/setup-tools.mjs --os linux --arch "$arch" --dest /opt/ctd/tools --skip-srtla
+    node scripts/setup-tools.mjs --os linux --arch "$arch" --dest /opt/ctd/tools --skip-srtla --srtla-built "$SRTLA_COMMIT"
 
 # ---------------------------------------------------------------------------------------------------
 # 5. srtla: the SRTLA receiver, built from source at a pinned commit (same pin as setup-tools.mjs).
 # ---------------------------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS srtla
-ARG SRTLA_COMMIT=37862da3d0c13b46956efd3f88877053293d97d6
+ARG SRTLA_COMMIT
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git gcc libc6-dev make \
  && rm -rf /var/lib/apt/lists/*

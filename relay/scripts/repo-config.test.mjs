@@ -69,3 +69,18 @@ describe('.dockerignore', () => {
     expect(ignored(rel)).toBe(false);
   });
 });
+
+describe('srtla in the images (relay/Dockerfile and Relay Pro\'s root Dockerfile)', () => {
+  const pin = /version: '([0-9a-f]{40})'[\s\S]{0,80}BELABOX\/srtla/.exec(fs.readFileSync(path.join(root, 'scripts/setup-tools.mjs'), 'utf8'))?.[1];
+
+  it.each([['Dockerfile'], ['../Dockerfile']].filter(([rel]) => fs.existsSync(path.join(root, rel))))(
+    '%s builds the pinned commit and records it in tools/versions.json',
+    (rel) => {
+      const text = fs.readFileSync(path.join(root, rel), 'utf8');
+      expect(pin).toBeTruthy();
+      expect(/^ARG SRTLA_COMMIT=([0-9a-f]{40})$/m.exec(text)?.[1]).toBe(pin);
+      // The tools stage builds no srtla but says which one the srtla stage built (else versions.json had "srtla": null).
+      expect(text).toContain('--skip-srtla --srtla-built "$SRTLA_COMMIT"');
+    },
+  );
+});

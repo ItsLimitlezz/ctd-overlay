@@ -22,7 +22,8 @@ The old directories are only read, never changed.
   --dry-run                Say what would be copied (sizes and counts) and change nothing
   --force                  Import into a data directory that holds data: what is there moves to
                            <data dir>/pre-import-<time>/ first
-  --live                   Read a database that is still in use (prefer stopping the old apps)
+  --live                   Only for an old app that can't be stopped: read its databases through
+                           SQLite's own locking (stop the old apps instead whenever you can)
   --verbose                List every file
   -h, --help               This text
 
@@ -86,6 +87,7 @@ export async function importCommand(argv: string[], env: NodeJS.ProcessEnv = pro
 // Run as a command (node dist/server/src/import.js …, or `relay-pro import …`), not when imported by a test.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
+  process.umask(0o077); // what it writes into DATA_DIR is owner-only, as Relay Pro makes it (main.ts)
   // `relay-pro import …` passes "import" along; `node import.js …` doesn't.
   importCommand(args[0] === 'import' ? args.slice(1) : args).then(
     (code) => process.exit(code),

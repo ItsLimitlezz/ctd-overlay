@@ -1,5 +1,6 @@
 // How other apps reach /api/v1 (Settings → API): public base URL, LAN URL, certificate pin.
 
+import fs from 'node:fs';
 import { localIPv4Addresses, classifyIp, normalizeIp } from '../tls/public-ip.js';
 import type { ApiAccessInfo } from '../../../shared/api.js';
 import type { TlsMode } from '../../../shared/types.js';
@@ -140,3 +141,16 @@ export function accessInfo(opts: { publicBaseUrl: string; lan: LanUrlInput; fing
 }
 
 export { localIPv4Addresses };
+
+let containerCache: boolean | null = null;
+/** Docker (/.dockerenv) or Podman (/run/.containerenv): this machine's addresses aren't the LAN's. */
+export function inContainer(): boolean {
+  if (containerCache === null) {
+    try {
+      containerCache = fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv');
+    } catch {
+      containerCache = false;
+    }
+  }
+  return containerCache;
+}
