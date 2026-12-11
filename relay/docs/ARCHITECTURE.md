@@ -100,7 +100,7 @@ Destinations fail independently. One platform failing never blocks the others. T
 
 ### 5.1 Ingest
 - RTMP on port 1935, **LAN only** (not port-forwarded). Each feed has its own randomly generated key.
-- SRT with a passphrase: done (API 1.21, docs/SRT.md → Encryption); one per install, on by default.
+- SRT with a passphrase: done (API 1.22, docs/SRT.md → Encryption); one per install, on by default.
 
 ### 5.2 Output
 - Default: passthrough (`-c copy`). Near-zero CPU.

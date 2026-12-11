@@ -81,7 +81,7 @@ export async function buildApiIngest(services: AppServices, profileId: string, r
   const serverUrl = `rtmp://${host}:${config.rtmpPort}/${media.appName}`;
   const srt = srtStatusOf(media);
   const srtlaStatus = srtlaStatusOf(media);
-  const passphrase = srtPassphraseOf(services); // API 1.21: SRT encryption
+  const passphrase = srtPassphraseOf(services); // API 1.22: SRT encryption
   const feeds: ApiIngest['feeds'] = [];
   for (const feed of FEEDS) {
     const streamKey = await media.streamKeyField(profileId, feed);

@@ -132,6 +132,8 @@ COPY --from=srtla /opt/srtla/srtla_rec /opt/ctd/tools/srtla_rec
 COPY --from=srtla /opt/srtla/LICENSE /opt/srtla/SOURCE /usr/share/doc/srtla/
 COPY --from=build /app/dist ./dist
 COPY relay/scripts/healthcheck.mjs ./scripts/healthcheck.mjs
+# `relay-pro import …` (moving over from regular Relay and Overlay, docs/relay-pro/MOVING-OVER.md) and `relay-pro cli …`.
+COPY --chmod=755 relay/scripts/relay-pro /usr/local/bin/relay-pro
 COPY relay/LICENSE ./LICENSE
 
 # CTD Overlay, as it is (no install step: no npm packages). The template manifest's schema is read

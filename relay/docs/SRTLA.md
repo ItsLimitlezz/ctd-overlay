@@ -69,7 +69,7 @@ lines. The API returns them as `srtla: { host, port, streamId, url }` next to `s
 | SRT passphrase | the server's SRT passphrase, while SRT encryption is on (Settings → OBS setup → SRT encryption) |
 | Moblin URL | `srtla://relay.example.com:5000?streamid=publish:live/landscape:key=<key>&passphrase=<passphrase>` |
 
-The API returns the passphrase as `srtla.passphrase` (API 1.21; `null` while encryption is off), and
+The API returns the passphrase as `srtla.passphrase` (API 1.22; `null` while encryption is off), and
 `url` carries it URL-encoded.
 
 ### BELABOX

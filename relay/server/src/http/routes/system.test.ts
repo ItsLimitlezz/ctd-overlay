@@ -83,7 +83,7 @@ describe('GET /api/v1/system/transcode-capabilities', () => {
 
   it('is in the OpenAPI document', async () => {
     const doc = (await t.app.inject({ method: 'GET', url: '/api/v1/openapi.json' })).json<{ info: { version: string }; paths: Record<string, unknown>; components: { schemas: Record<string, unknown> } }>();
-    expect(doc.info.version).toMatch(/^1\.21 /);
+    expect(doc.info.version).toMatch(/^1\.22 /);
     expect(doc.paths['/system/transcode-capabilities']).toBeDefined();
     expect(doc.components.schemas.TranscodeCapabilities).toBeDefined();
   });
@@ -99,7 +99,7 @@ describe('GET /api/system/studio', () => {
     expect(none.json()).toMatchObject({ state: 'disabled', pid: null, restarts: 0 });
 
     const status = { state: 'running', pid: 4242, port: 4848, restarts: 2, lastExit: { code: 1, signal: null, at: '2026-12-10T21:00:00.000Z', uptimeMs: 5000 }, problem: null, since: '2026-12-10T21:00:01.000Z' } as const;
-    bindStudio(t.services, { config: {} as Studio['config'], start: () => {}, stop: async () => {}, status: () => status, addChildEnv: () => {} });
+    bindStudio(t.services, { config: {} as Studio['config'], identity: { file: '', ensure: () => {}, headersFor: () => ({}) }, start: () => {}, stop: async () => {}, status: () => status, addChildEnv: () => {} });
     const res = await t.app.inject({ method: 'GET', url: '/api/system/studio', headers: { cookie } });
     expect(res.json()).toEqual(status);
   });

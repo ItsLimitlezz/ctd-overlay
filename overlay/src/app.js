@@ -10,6 +10,7 @@ import { alertRoutes } from './alerts/routes.js';
 import { createAudit } from './auth/audit.js';
 import { createAuth } from './auth/index.js';
 import { createHasher } from './auth/passwords.js';
+import { createRelayIdentity, IdentitySecretError } from './auth/relay-identity.js';
 import { authRoutes, createGuard } from './auth/routes.js';
 import { createBus } from './bus/index.js';
 import { createConnectorHost } from './connectors/host.js';
@@ -216,7 +217,18 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   // a Host that isn't among them has them read again (http/local.js).
   const network = config.exposure === 'local' ? () => [] : liveMachineNames({ read: () => machineNames(interfaces ? { interfaces } : {}), now: clock.now });
   const hosts = (req) => ownHosts(server, config.host, { exposure: config.exposure, extra: [...network(req?.headers?.host), ...config.hosts], publicUrl: config.publicUrl, tls: Boolean(tls) });
-  const auth = createAuth({ store, audit, secrets, log: log.child('auth'), now: clock.now, hasher: createHasher(scrypt ? { params: { r: 8, p: 1, ...scrypt } } : {}), configDir: config.configDir });
+  // Relay Pro §2: managed mode, Relay's signed identity header (auth/relay-identity.js).
+  let relay;
+  if (config.relayIdentityFile) {
+    try {
+      relay = createRelayIdentity({ file: config.relayIdentityFile, now: clock.now, log: log.child('auth') });
+    } catch (err) {
+      data.close();
+      if (err instanceof IdentitySecretError) throw new StartupError(err.message);
+      throw err;
+    }
+  }
+  const auth = createAuth({ store, audit, secrets, log: log.child('auth'), now: clock.now, hasher: createHasher(scrypt ? { params: { r: 8, p: 1, ...scrypt } } : {}), configDir: config.configDir, relay });
   const guard = createGuard({ auth, hosts });
   const api = createApi({ guard, hosts, store, log: log.child('api'), now: clock.now, ...(rateLimit ? { perMinute: rateLimit } : {}) });
   // Each show's and overlay's stream status (what feeds it, whether it is on air), worked out on read.
@@ -231,7 +243,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
     crash,
     tls,
     trustProxy: config.trustProxy,
-    admit: admission(config),
+    admit: admission(config, relay),
     routes: [
       ...overlayRoutes({ overlays, templates, guard, log: log.child('overlays'), heartbeatMs }),
       ...uiRoutes(),
@@ -278,7 +290,7 @@ export async function startPlatform(config, { log, routes = [], heartbeatMs, tem
   // Shows finding their stream, and REC following CTD Relay. Once listening: a platform that can't
   // start leaves no timer on a closed store.
   findStream.start();
-  log.info('listening', { url: `${scheme}://${host}:${address.port}/`, exposure: config.exposure, ...(config.publicUrl ? { publicUrl: config.publicUrl } : {}), store: store.kind, schemaVersion: store.schemaVersion });
+  log.info('listening', { url: `${scheme}://${host}:${address.port}/`, exposure: config.exposure, ...(relay ? { managed: 'Relay Pro' } : {}), ...(config.publicUrl ? { publicUrl: config.publicUrl } : {}), store: store.kind, schemaVersion: store.schemaVersion });
 
   // Whether phone video can be converted, in the log from the start (not only at the first upload).
   media.ffmpeg();
@@ -424,12 +436,16 @@ function hostOf(entry) {
 }
 
 // Which clients a mode serves (07 §7.8): lan, the local network only; public, anyone over HTTPS
-// (from the local network, plain HTTP too, so OBS on the LAN needs no certificate).
-function admission(config) {
+// (from the local network, plain HTTP too, so OBS on the LAN needs no certificate). Relay Pro §2:
+// a request Relay Pro signed (relay: its identity header, checked) is served wherever its client
+// is: Relay signed the person in, through its tunnel too. Everything else, this port's own
+// requests included, keeps the rule.
+function admission(config, relay) {
   if (config.exposure === 'local') return undefined;
   return (req) => {
     const { ip, https } = req.client;
     const inside = isPrivateAddress(ip);
+    if (!inside && relay?.of(req).identity) return undefined;
     // SKP_ALLOW_PLAIN_INTERNET: the owner opened lan mode to the internet (a port forward).
     if (config.exposure === 'lan' && !inside && !config.allowPlainInternet) {
       return { status: 403, title: 'Forbidden', detail: 'This platform serves its local network only (SKP_EXPOSURE=lan).' };

@@ -163,3 +163,39 @@ test('started again: the same connection, its address brought up to date; withou
   assert.equal(c.builtIn, undefined);
   assert.equal((await alone.api('DELETE', `/connections/${id}`)).status, 200);
 });
+
+// Relay Pro §6 (relay/server/src/moveover/overlay-side.ts): moving over, `relay-pro import` marks
+// regular Overlay's paired CTD Relay connection built in (source "relay-pro"), with its token and
+// its own address details (Profile, certificate pin) dropped, its cursor and tokens records gone.
+// At Relay Pro's first start that connection is the built-in one: the same id, name, settings and
+// the overlays bound to it; Relay Pro's address and token; every profile.
+test('a paired connection the import marked built in becomes the built-in one, keeping its id, name, settings and bindings', { timeout: 60000 }, async (t) => {
+  const { ms, root, env } = await setup(t);
+  const old = await boot(t, configFor(root));
+  const made = await old.api('POST', '/connections', { connector: 'ctd-multistream', name: 'Relay', config: { baseUrl: 'http://192.0.2.10:30080/api/v1', profile: 'default', chat: false }, secrets: { token: `ctd_pat_${'o'.repeat(43)}` } });
+  assert.equal(made.status, 201);
+  const id = made.body.id;
+  old.platform.overlays.create({ slug: 'takeover', template: { id: 'dev.skp.testbed', version: '1.0.0' }, settings: {}, connections: [`${id}/default`] });
+  await old.stop();
+
+  // What the import writes into the copy (applyOverlayLinks).
+  const { openStore } = await import('../src/store/index.js');
+  const store = openStore({ dataDir: path.join(root, 'data'), backend: 'sqlite', log: memoryLogger().log });
+  const doc = store.get('connections', id);
+  const data = { ...doc.data, config: { ...doc.data.config }, source: BUILTIN_SOURCE, secretFields: [] };
+  delete data.secrets;
+  delete data.config.profile;
+  delete data.config.tlsFingerprint256;
+  store.put('connections', id, data, { ifRev: doc.rev });
+  for (const c of ['connection_tokens', 'connection_state']) if (store.get(c, id)) store.delete(c, id);
+  store.close();
+
+  const { platform } = await boot(t, configFor(root, env));
+  const list = builtins(platform);
+  assert.deepEqual(list.map((c) => c.id), [id], 'no second connection is made');
+  const c = platform.connectors.get(id);
+  assert.deepEqual([c.name, c.builtIn, c.config.baseUrl, c.config.chat, 'profile' in c.config, c.secretFields], ['Relay', true, `${ms.url}/api/v1`, false, false, ['token']]);
+  await until(() => running(platform.connectors.get(id).health.status), 8000, 'connected with Relay Pro\'s token');
+  assert.equal(ms.pairings.length, 0, 'no pairing');
+  assert.deepEqual(platform.overlays.bindingOf(platform.store.list('overlays', { limit: 10 }).find((d) => d.data.slug === 'takeover')), [`${id}/default`]);
+});

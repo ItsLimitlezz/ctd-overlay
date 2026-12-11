@@ -39,7 +39,7 @@ export interface SrtStatus {
   /** Why SRT is off (plain words), null when it's on. */
   reason: string | null;
   /**
-   * API 1.21: SRT is encrypted with this server's passphrase (Settings → OBS setup → SRT encryption), so
+   * API 1.22: SRT is encrypted with this server's passphrase (Settings → OBS setup → SRT encryption), so
    * every SRT address carries `&passphrase=…` and a sender or reader without it is refused. Never the
    * passphrase itself.
    */

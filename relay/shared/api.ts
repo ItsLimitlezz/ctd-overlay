@@ -546,6 +546,26 @@ export interface ObsRelayStatus {
   reportedBy: { appId: string; name: string; at: string } | null;
   /** OBS's WebSocket server is on, as the plugin last reported (null = no report). */
   serverEnabled: boolean | null;
+  /**
+   * How a phone reaches OBS right now (Relay Pro): 'uplink' = the CTD OBS plugin connected out to
+   * Relay (no port opened on the OBS computer; preferred), 'dial' = Relay connects to OBS's address
+   * on its network, null = neither is set up (or the plugin says sharing is off).
+   */
+  via: 'uplink' | 'dial' | null;
+  /** CTD OBS plugins connected through the OBS uplink (docs/API.md §12.3), newest first. */
+  uplinks: ObsUplinkInfo[];
+}
+/** A CTD OBS plugin's OBS uplink (GET /api/v1/apps/{appId}/obs/uplink), as Settings → API shows it. */
+export interface ObsUplinkInfo {
+  appId: string;
+  name: string;
+  /** The plugin token's profile (null = every profile). */
+  profileId: string | null;
+  connectedAt: string;
+  /** OBS sessions on it now (phones, and Relay's own Test connection). */
+  sessions: number;
+  pluginVersion: string | null;
+  obsVersion: string | null;
 }
 export interface UpdateObsRelayRequest {
   host: string | null;
@@ -553,9 +573,18 @@ export interface UpdateObsRelayRequest {
   /** Omitted = keep the saved one; '' or null = none (OBS's "Enable Authentication" is off). */
   password?: string | null;
 }
+/** `via`/`uplink`: the way the test reached OBS (host and port are null over the uplink). */
 export type ObsRelayTestResult =
-  | { ok: true; host: string; port: number; obsVersion: string | null; obsWebSocketVersion: string | null }
-  | { ok: false; host: string | null; port: number; error: string };
+  | {
+      ok: true;
+      via: 'uplink' | 'dial';
+      host: string | null;
+      port: number | null;
+      uplink: { appId: string; name: string } | null;
+      obsVersion: string | null;
+      obsWebSocketVersion: string | null;
+    }
+  | { ok: false; via: 'uplink' | 'dial' | null; host: string | null; port: number; error: string };
 
 // ---------------------------------------------------------------------------
 // Spotify (now playing + chat song requests), per profile [admin]

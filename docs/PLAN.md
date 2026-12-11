@@ -59,6 +59,15 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
 - Roles: Relay admin → Overlay admin (the one who set Relay Pro up is the owner), operator →
   operator. Overlay's own sign-in is off in managed mode, except a break-glass owner sign-in
   from the LAN. API tokens of each half keep working.
+- **Status: built, in review (branch rp/s2-one-sign-in).** Relay: `relay/server/src/studio/identity.ts`
+  (the `x-relaypro-identity` header, HMAC-SHA256 over user id, name, role, owner, a session hash,
+  issue/expiry 30 s apart, a one-time id, the method and path; its secret in
+  `$DATA_DIR/overlay-config/relay-identity.key`, 0600, named to Overlay in `SKP_RELAY_IDENTITY_FILE`),
+  `/studio/` behind Relay's sign-in (`routes.ts`, back to the Studio after `/login`). Overlay:
+  managed mode (`overlay/src/auth/relay-identity.js`, `auth/index.js`): users by Relay user id,
+  no setup code, break-glass owner sign-in from the LAN, the LAN-only rule lifted for signed
+  requests only, `X-SKP-CSRF` kept (derived from the Relay session). Guide:
+  [relay-pro/SIGN-IN.md](relay-pro/SIGN-IN.md).
 
 ### 3. One connection for CTD OBS and the phone
 - Overlay links to Relay over loopback with a token Relay issues at startup: no pairing. Relay's
@@ -69,6 +78,10 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   `POST /api/v1/hooks/obs/<secret>` with `{ "recording": true }` or `{ "streaming": false }`,
   a secret per profile, made and revoked in Settings.
 - The Relay app list and the Live page show one product, not two apps.
+- OBS never has a port opened: the CTD OBS plugin dials out (OBS uplink, API §12.3); the plugin side lives in the CTD OBS repo and needs its owner.
+  - **Relay side built** (branch `rp/obs-uplink`): `GET /api/v1/apps/{appId}/obs/uplink`
+    (`obs:write`, `relay/server/src/api/obs-uplink.ts`), preferred over dialling OBS for the phone's
+    OBS socket relay and Test connection; dialling stays as the fallback. API 1.21.
 - **Status (branch `rp/s3-one-connection`): built and tested; the app list / Live page wording is
   not done.**
   - Relay: `relay/server/src/studio/internal-link.ts`. At startup (main.ts, after listen) Relay
@@ -138,6 +151,16 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   under Relay Pro's data directory as they are, so overlays, templates, shows and their URLs and
   keys carry over. Nothing is changed in the old directories. A dry run says what it will do.
 - The TrueNAS move: a new app with the imported datasets; the old apps stopped, not deleted.
+- **Status: built, in review (branch rp/s6-import).** `relay/server/src/import.ts` (the command:
+  `relay-pro import` in the image, `npm run import` from `relay/`) and `relay/server/src/moveover/`.
+  Databases copied with `VACUUM INTO` (opened immutable when closed cleanly: nothing is written
+  beside them; one in use is refused unless `--live`); everything else copied with its mode; both
+  master keys carried and checked to decrypt before anything is written; a newer schema of either
+  half refused; `--dry-run` (sizes, counts), `--force` (a `pre-import-<time>/` backup), a staging
+  directory moved into place only when complete. The two links become one: Overlay's old paired
+  CTD Relay connection becomes the built-in one (its id and bindings kept), others turned off; in
+  Relay its pairing token is revoked and its `ctd-overlay` app removed. Guide, TrueNAS steps and
+  rollback: [relay-pro/MOVING-OVER.md](relay-pro/MOVING-OVER.md).
 
 ### 7. CTD's own platform keys (later; design only now)
 - Release builds carry CTD's OAuth client IDs (Twitch, YouTube, Kick…) so people sign in with

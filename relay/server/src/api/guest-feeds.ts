@@ -89,7 +89,7 @@ export function guestIngestInfo(
   key: string | null,
   srt: SrtStatus = srtStatusOff('SRT is not available on this server.'),
   srtlaStatus: SrtlaStatus = srtlaStatusOff('SRTLA is not available on this server.'),
-  /** SRT encryption (API 1.21): the server's passphrase, carried by the SRT/SRTLA addresses; null = off. */
+  /** SRT encryption (API 1.22): the server's passphrase, carried by the SRT/SRTLA addresses; null = off. */
   srtPassphrase: string | null = null,
 ): GuestIngestInfo {
   const serverUrl = `rtmp://${serverHost}:${rtmpPort}/${GUEST_APP_NAME}`;

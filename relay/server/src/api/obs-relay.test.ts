@@ -220,9 +220,9 @@ describe('/api/v1/obs/socket', () => {
 
   it('Test connection reports OBS’s versions or what is wrong', async () => {
     const relay = obsRelayFor(t.services);
-    expect(await relay.test()).toEqual({ ok: true, host: '127.0.0.1', port: obs.port, obsVersion: '31.1.2', obsWebSocketVersion: '5.6.2' });
+    expect(await relay.test()).toEqual({ ok: true, via: 'dial', host: '127.0.0.1', port: obs.port, uplink: null, obsVersion: '31.1.2', obsWebSocketVersion: '5.6.2' });
     await relay.configure({ host: '127.0.0.1', port: obs.port, password: 'nope' });
-    expect(await relay.test()).toEqual({ ok: false, host: '127.0.0.1', port: obs.port, error: expect.stringContaining('password') });
+    expect(await relay.test()).toEqual({ ok: false, via: 'dial', host: '127.0.0.1', port: obs.port, error: expect.stringContaining('password') });
     await relay.configure({ host: '127.0.0.1', port: obs.port }); // undefined keeps the saved password
     expect((await relay.status()).hasPassword).toBe(true);
   });
@@ -241,7 +241,7 @@ describe('PUT /api/v1/apps/{appId}/obs-websocket (the CTD OBS plugin fills in OB
     // 127.0.0.1 isn't a LAN address: no host from it; the plugin's own address list is used instead.
     const res = await put(plugin, 'ctd-obs-plugin-studio', { enabled: true, port: obs.port, authRequired: true, password: 'obs-secret', addresses: ['fe80::1', '192.168.1.42'] });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json()).toEqual({ host: '192.168.1.42', port: obs.port, hasPassword: true, manualHost: false });
+    expect(res.json()).toEqual({ host: '192.168.1.42', port: obs.port, hasPassword: true, manualHost: false, uplink: false });
     expect(await relay.status()).toMatchObject({ detectedHost: '192.168.1.42', hasPassword: true, serverEnabled: true, reportedBy: { appId: 'ctd-obs-plugin-studio', name: 'CTD OBS plugin' } });
     expect(JSON.stringify(t.repos.audit.list({ limit: 5 }))).not.toContain('obs-secret');
     expect(t.repos.audit.list({ limit: 5 })[0]).toMatchObject({ action: 'obs_relay.plugin_update' });

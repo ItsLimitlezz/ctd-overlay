@@ -14,5 +14,8 @@ the products to use.
 | [`overlay/`](overlay/README.md) | CTD Overlay: overlays, templates, shows, the Live console (plain JavaScript) |
 | [`docs/`](docs/PLAN.md) | Relay Pro's plan, then its guide |
 
+Moving over from CTD Relay and CTD Overlay (`relay-pro import`, the TrueNAS steps, rollback):
+[`docs/relay-pro/MOVING-OVER.md`](docs/relay-pro/MOVING-OVER.md).
+
 Each half builds and tests on its own: `cd relay && npm ci && npm test`; `cd overlay && npm test`
 (Node 24).

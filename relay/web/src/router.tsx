@@ -137,14 +137,29 @@ export interface NavigateOptions {
   sticky?: boolean;
 }
 
+/** Pages Relay's server serves itself, outside this app (Relay Pro's Studio): reached with a full page load. */
+export function isServerPage(pathname: string): boolean {
+  return pathname === '/studio' || pathname.startsWith('/studio/');
+}
+
 /**
- * Navigate within the app. External URLs fall back to a full page load. Sticky query parameters
+ * Where to go after signing in, from the sign-in page's `?next=`: only a server page of this
+ * origin (Relay Pro's Studio sends people here when they aren't signed in), else null.
+ */
+export function nextFromQuery(search: string): string | null {
+  const next = new URLSearchParams(search).get('next');
+  const safe = safeReturnPath(next);
+  return safe && isServerPage(safe.split(/[?#]/)[0] ?? '') ? safe : null;
+}
+
+/**
+ * Navigate within the app. External URLs and server pages (the Studio) fall back to a full page load. Sticky query parameters
  * (the current profile) are kept unless `to` sets them.
  */
 export function navigate(to: string, opts: NavigateOptions = {}): void {
   if (!hasWindow) return;
   const url = new URL(opts.sticky === false ? to : withStickyParams(to, location.search), location.href);
-  if (url.origin !== location.origin) {
+  if (url.origin !== location.origin || isServerPage(url.pathname)) {
     location.assign(url.href);
     return;
   }

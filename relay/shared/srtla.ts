@@ -56,7 +56,7 @@ export interface SrtlaEndpoint {
    */
   url: string;
   /**
-   * API 1.21: the SRT passphrase when SRT encryption is on (BELABOX/Moblin's *passphrase* field),
+   * API 1.22: the SRT passphrase when SRT encryption is on (BELABOX/Moblin's *passphrase* field),
    * else null. A secret.
    */
   passphrase: string | null;

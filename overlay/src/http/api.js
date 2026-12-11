@@ -251,7 +251,7 @@ export function createApi({ guard, hosts, store, log, now = Date.now, perMinute 
             // version it read (H16), so "*" from a session counts as no tag.
             const tags = given === undefined ? [] : String(given).split(',').map((s) => s.trim()).filter(Boolean);
             const any = tags.length === 1 && tags[0] === '*';
-            if ((given === undefined || any) && who?.kind === 'session' && def.method !== 'DELETE') {
+            if ((given === undefined || any) && (who?.kind === 'session' || who?.kind === 'relay') && def.method !== 'DELETE') {
               return problem(res, req, { status: 428, code: 'if-match-required', detail: `Send If-Match with the ETag you last read (${tag} now), so a change made meanwhile isn't overwritten.` });
             }
             if (any || tags.includes(tag)) ifRev = current.rev;

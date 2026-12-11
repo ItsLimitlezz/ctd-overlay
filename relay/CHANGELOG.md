@@ -4,7 +4,7 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 
 ## Unreleased (Relay Pro)
 
-**SRT encryption: one SRT passphrase per install, on by default.** API revision **1.21** (additive). No database schema change (a new secret and a new setting row).
+**SRT encryption: one SRT passphrase per install, on by default.** API revision **1.22** (additive). No database schema change (a new secret and a new setting row).
 
 ### Added
 - **SRT encryption** ([docs/SRT.md → Encryption](docs/SRT.md#encryption)): a random passphrase (32 base64url characters), stored encrypted (secrets scope `srt`), never logged. MediaMTX gets it as `srtPublishPassphrase` / `srtReadPassphrase` in `pathDefaults`, so every SRT and SRTLA sender and every SRT Pull link reader needs it; packets are AES-encrypted end to end from the sender (`srtla_rec` only forwards them).
@@ -16,6 +16,23 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 - **On for existing installs too.** An install that had SRT gets a new passphrase on update: every SRT sender (OBS over SRT, BELABOX, Moblin, extra feeds) and every SRT Pull link has to be updated with its new address. Settings → OBS setup says so until dismissed. RTMP is not affected.
 - Remote-video advice everywhere (docs, OBS setup, extra feeds, Remote access): OBS outside your network sends over a forwarded SRT port (8890/udp, 5000/udp for SRTLA), encrypted with the SRT passphrase; RTMP 1935 is never forwarded; everything else uses the Cloudflare tunnel. The VPN/Tailscale suggestions are gone.
 - The log redactor also hides `passphrase=` values.
+
+**OBS uplink.** API revision **1.21**. No database change.
+
+### Added
+- **OBS uplink: OBS never has a port opened.** The CTD OBS plugin can connect out to Relay and keep
+  one WebSocket open (`GET /api/v1/apps/{appId}/obs/uplink`, `obs:write`; docs/API.md §12.3). Relay
+  then reaches OBS through it for CTD Live mobile and Test connection, with OBS on any network:
+  - one uplink carries several obs-websocket sessions at once (`<channel> <payload>` text frames);
+  - the plugin answers OBS's password challenge on the OBS computer, so the password never reaches Relay;
+  - a connected uplink is used first; dialling OBS on the LAN stays as the fallback;
+  - it works through a forwarded 443, the Cloudflare tunnel and, on the LAN, the plain-HTTP port.
+- Settings → API → **OBS on your computer** says "Connected from OBS, no port needed" while a plugin's
+  uplink is up, and Test connection says which way it reached OBS.
+- `PUT /api/v1/apps/{appId}/obs-websocket`: `password: null` takes back a password the plugin shared;
+  the answer says whether the app's uplink is connected.
+
+The plugin side is in the CTD OBS repo.
 
 ## 0.2.120 (2026-11-29)
 
