@@ -59,6 +59,15 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
 - Roles: Relay admin → Overlay admin (the one who set Relay Pro up is the owner), operator →
   operator. Overlay's own sign-in is off in managed mode, except a break-glass owner sign-in
   from the LAN. API tokens of each half keep working.
+- **Status: built, in review (branch rp/s2-one-sign-in).** Relay: `relay/server/src/studio/identity.ts`
+  (the `x-relaypro-identity` header, HMAC-SHA256 over user id, name, role, owner, a session hash,
+  issue/expiry 30 s apart, a one-time id, the method and path; its secret in
+  `$DATA_DIR/overlay-config/relay-identity.key`, 0600, named to Overlay in `SKP_RELAY_IDENTITY_FILE`),
+  `/studio/` behind Relay's sign-in (`routes.ts`, back to the Studio after `/login`). Overlay:
+  managed mode (`overlay/src/auth/relay-identity.js`, `auth/index.js`): users by Relay user id,
+  no setup code, break-glass owner sign-in from the LAN, the LAN-only rule lifted for signed
+  requests only, `X-SKP-CSRF` kept (derived from the Relay session). Guide:
+  [relay-pro/SIGN-IN.md](relay-pro/SIGN-IN.md).
 
 ### 3. One connection for CTD OBS and the phone
 - Overlay links to Relay over loopback with a token Relay issues at startup: no pairing. Relay's

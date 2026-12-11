@@ -11,7 +11,7 @@ import DashboardPage from './pages/DashboardPage';
 import LoginPage from './pages/LoginPage';
 import ProfilePage from './pages/ProfilePage';
 import SetupPage from './pages/SetupPage';
-import { Link, navigate, useRoute, type RouteName } from './router';
+import { Link, navigate, nextFromQuery, useRoute, type RouteName } from './router';
 import { AuthProvider, rememberReturnTo, takeReturnTo, useAuth } from './state/auth';
 import { reloadingImport } from './state/chunk-reload';
 import { LiveProvider, useSession } from './state/live';
@@ -70,11 +70,15 @@ function Root() {
   useEffect(() => {
     if (status === 'setup' && route.name !== 'setup') {
       navigate('/setup', { replace: true });
+    } else if (status === 'anonymous' && route.name === 'login') {
+      // Relay Pro's Studio (/studio/) sends people here to sign in: back there afterwards.
+      const next = nextFromQuery(route.search);
+      if (next) rememberReturnTo(next);
     } else if (status === 'anonymous' && route.name !== 'login') {
       if (route.name !== 'setup') rememberReturnTo(route.pathname + route.search);
       navigate('/login', { replace: true });
     } else if (status === 'authenticated' && (route.name === 'login' || route.name === 'setup')) {
-      navigate(takeReturnTo(), { replace: true });
+      navigate((route.name === 'login' ? nextFromQuery(route.search) : null) ?? takeReturnTo(), { replace: true });
     } else if (status === 'authenticated' && route.pathname !== route.path) {
       // Unknown or non-canonical path (e.g. "/Chat/"): show the canonical URL.
       navigate(route.path + route.search, { replace: true });

@@ -68,7 +68,7 @@ export function isBuiltinToken(settings: Pick<SettingsRepo, 'get'> | undefined, 
 }
 
 /** Writes `content` to `file` with mode 0600 (temp file + rename, so a reader never sees half of it). */
-function writeSecretFile(file: string, content: string): void {
+export function writeSecretFile(file: string, content: string): void {
   const dir = path.dirname(file);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;

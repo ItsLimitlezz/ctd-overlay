@@ -119,6 +119,14 @@ and `SKP_RELAY_INTERNAL_TOKEN_FILE` (the token Relay wrote for it), and the conn
 renamed, and its chat and alert settings changed, but not deleted; its address and token are Relay
 Pro's. Set both variables or neither; the address must be on this machine.
 
+**One sign-in inside Relay Pro** (managed mode): Relay Pro also sets `SKP_RELAY_IDENTITY_FILE`, the
+secret of the signed header (`x-relaypro-identity`) its proxy adds for the person signed in to Relay.
+With it CTD Overlay takes that person as its user (Relay's admins are admins, operators operators,
+the one who set Relay Pro up the owner), prints no setup code, and has its own sign-in off except
+the owner's from the local network (break-glass, for when Relay is down; set its password with
+`skp user password`). API tokens work as before. It needs a loopback address in `SKP_TRUST_PROXY`.
+Details: Relay Pro's `docs/relay-pro/SIGN-IN.md`.
+
 **Spotify now playing:** connect Spotify for a profile in **CTD Relay → Settings → Spotify**
 (CTD Relay v1.8 or newer). What it plays then feeds that profile's overlays as **now playing**
 (title, artists, album art, progress), for any template that shows the track, with no Spotify
