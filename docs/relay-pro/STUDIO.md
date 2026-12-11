@@ -44,21 +44,26 @@ What the proxy does (`studio/proxy.ts`):
 - Forwards over loopback (`127.0.0.1:<OVERLAY_PORT>`) as raw HTTP: bodies stream (uploads over
   Relay's 1 MiB body limit), Server-Sent Events arrive as they are sent, and a client that goes
   away closes its upstream request. Overlay uses no WebSockets.
-- Takes off: hop-by-hop headers, the client's `X-Forwarded-*`/`Forwarded`/`X-Real-IP`/`Via`,
+- Takes off: hop-by-hop headers (and those the client's `Connection` header names, but never an
+  end-to-end one such as `Authorization` or `Cookie`: [SIGN-IN.md](SIGN-IN.md)), the client's `X-Forwarded-*`/`Forwarded`/`X-Real-IP`/`Via`,
   every `x-relaypro-*`, every `x-skp-*` except `x-skp-csrf` and `x-skp-filename` (Overlay's own
   client headers), and Relay's session cookie (`ctd_session`).
-- Sets: `Host` to Overlay's own address; `Origin` to Overlay's own when it was Relay's own (else
-  it is left as it was, and Overlay refuses it); `X-Forwarded-For`/`-Proto`/`-Host` as Relay saw
-  the client (Relay's `TRUST_PROXY` applies); then `studioRequestHeaders()` (`studio/identity.ts`):
+- Sets: `Host` to Overlay's own address; `Origin` to Overlay's own when it was Relay's own, scheme
+  and host (else it is left as it was, and Overlay refuses it); `X-Forwarded-For`/`-Proto`/`-Host`
+  as Relay saw the client (Relay's `TRUST_PROXY` applies; through the Cloudflare tunnel the scheme
+  is `https` and the client is Cloudflare's visitor, else `192.0.2.1`: [SIGN-IN.md](SIGN-IN.md) →
+  Tunnel visitors); then `studioRequestHeaders()` (`studio/identity.ts`):
   on `/studio/`, Relay's signed identity header for the signed-in person (section 2,
   [SIGN-IN.md](SIGN-IN.md)).
-- Answers with Overlay's own headers (its CSP, CORS on overlay pages), not Relay's.
+- Answers with Overlay's own headers (its CSP, CORS on overlay pages), not Relay's. Overlay picks its
+  admin headers or an overlay page's on the path as it routes it (`/o/%2e%2e/` is the admin UI, with
+  its CSP and `frame-ancestors`), on its own port and behind any proxy alike.
 - Overlay down: **502** `{ "error": "…", "code": "studio_unavailable", "studio": { "state",
   "restarts" } }`. Studio off: **503** `{ "code": "studio_disabled" }`. A path that leaves its
   prefix after `..` is resolved: **404**.
 - `/studio/…` needs a Relay sign-in (signed out: a page load goes to `/login?next=/studio/…`, an
   API call gets Relay's 401; Overlay's own `skp_pat_` tokens on `/studio/api/` pass through for
-  Overlay to check). `/o/`, `/sdk/` and `/media/` need none. One sign-in:
+  Overlay to check, except to its setup, sign-in, session and account routes). `/o/`, `/sdk/` and `/media/` need none. One sign-in:
   [SIGN-IN.md](SIGN-IN.md).
 
 Overlay behind the prefix: with `SKP_BASE_PATH=/studio`, a request its trusted proxy

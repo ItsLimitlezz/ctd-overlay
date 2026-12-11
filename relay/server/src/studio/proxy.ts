@@ -1,21 +1,24 @@
 // The Studio proxy: requests on Relay's port forwarded to Overlay over loopback, as raw HTTP (no
 // body parsing, no buffering), so uploads stream through and Server-Sent Events arrive as sent.
 //
-// What Overlay gets: the request as the client sent it, minus hop-by-hop headers, any
+// What Overlay gets: the request as the client sent it, minus hop-by-hop headers (those its
+// Connection header names too, but never an end-to-end one: connectionMayDrop), any
 // X-Forwarded-*/Forwarded from the client, every x-relaypro-* and every x-skp-* except the two
 // Overlay's own clients send (x-skp-csrf, x-skp-filename), and Relay's session cookie (Relay's,
 // not Overlay's business). Plus: Host set to Overlay's own address (Overlay answers only to its
 // own names); Origin set to Overlay's own when it was Relay's own (same-origin), else left as it
-// was so Overlay refuses it; X-Forwarded-For/-Proto/-Host as Relay saw the client (Overlay trusts
+// was so Overlay refuses it; X-Forwarded-For/-Proto/-Host as Relay saw the client, https through
+// the Cloudflare tunnel (cloudflared speaks plain HTTP to Relay's tunnel listener) (Overlay trusts
 // them from loopback: SKP_TRUST_PROXY); X-Forwarded-Prefix for /studio; then
 // studioRequestHeaders() (identity.ts): Relay's signed identity header on /studio/ (Relay Pro §2).
 // What the client gets: Overlay's answer as it is, with its own security headers instead of Relay's.
 
-import http, { type IncomingHttpHeaders, type OutgoingHttpHeaders } from 'node:http';
+import http, { type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders } from 'node:http';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from 'pino';
 import { SESSION_COOKIE } from '../../../shared/api.js';
 import { studioRequestHeaders, type StudioIdentity } from './identity.js';
+import { isTunnelRequest } from '../tunnel/trust.js';
 import type { StudioStatus } from './supervisor.js';
 
 /** x-skp-* headers that Overlay's own clients send (its admin UI, the skp CLI); every other is stripped. */
@@ -28,6 +31,45 @@ function stripped(name: string): boolean {
   if (HOP_BY_HOP.has(name) || FORWARDING.has(name) || name.startsWith('x-forwarded-')) return true;
   if (name.startsWith('x-relaypro-')) return true;
   return name.startsWith('x-skp-') && !CLIENT_SKP_HEADERS.has(name);
+}
+
+/**
+ * Headers a client's `Connection` header may never name: what Relay decided on (Authorization, the
+ * session cookie), what it sets itself, and what Overlay reads end to end. Stripping one after
+ * Relay's sign-in check would let Overlay see a different request from the one Relay allowed (a
+ * `Connection: authorization` turning a token request into a cookie one).
+ */
+const END_TO_END = new Set(['authorization', 'cookie', 'host', 'origin', 'referer', 'accept', 'user-agent', 'last-event-id', 'range']);
+const END_TO_END_PREFIXES = ['content-', 'if-', 'x-skp-', 'x-relaypro-', 'x-forwarded-', 'sec-'];
+
+/** Whether a header named in the client's `Connection` header is dropped as hop-by-hop. */
+export function connectionMayDrop(name: string): boolean {
+  return !END_TO_END.has(name) && !END_TO_END_PREFIXES.some((p) => name.startsWith(p));
+}
+
+/** The scheme the client used: https through the Cloudflare tunnel (cloudflared speaks plain HTTP to Relay's tunnel listener). */
+export function clientScheme(req: Pick<FastifyRequest, 'protocol'> & { raw?: IncomingMessage }): string {
+  return isTunnelRequest(req.raw) ? 'https' : req.protocol;
+}
+
+function withoutDefaultPort(host: string, scheme: string): string {
+  const h = host.toLowerCase();
+  if (scheme === 'https' && h.endsWith(':443')) return h.slice(0, -4);
+  if (scheme === 'http' && h.endsWith(':80')) return h.slice(0, -3);
+  return h;
+}
+
+/** Whether `origin` is Relay's own as the client reached it (scheme and host, a default port or not; as originMatchesHost in http/auth-plugin.ts). */
+export function isRelayOrigin(origin: string, scheme: string, host: string | undefined): boolean {
+  if (!host || origin === 'null') return false;
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== `${scheme}:`) return false;
+  return withoutDefaultPort(url.host, scheme) === withoutDefaultPort(host, scheme);
 }
 
 /** The Cookie header without Relay's session cookie; undefined when nothing is left. */
@@ -47,19 +89,21 @@ export interface UpstreamTarget {
 
 /** The headers Overlay gets for this request (see the top of this file). */
 export function upstreamHeaders(
-  req: Pick<FastifyRequest, 'headers' | 'ip' | 'host' | 'protocol'>,
+  req: Pick<FastifyRequest, 'headers' | 'ip' | 'host' | 'protocol'> & { raw?: IncomingMessage },
   target: UpstreamTarget,
   prefix: string | null,
   extra: Record<string, string> = {},
 ): OutgoingHttpHeaders {
   const incoming: IncomingHttpHeaders = req.headers;
-  // Headers the client's Connection header names are hop-by-hop too.
+  // Headers the client's Connection header names are hop-by-hop too, but never an end-to-end one
+  // (connectionMayDrop): Overlay gets the request Relay's sign-in check saw.
   const named = new Set(
     String(incoming.connection ?? '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
-      .filter(Boolean),
+      .filter((s) => s && connectionMayDrop(s)),
   );
+  const scheme = clientScheme(req);
   const out: OutgoingHttpHeaders = {};
   for (const [name, value] of Object.entries(incoming)) {
     if (value === undefined || stripped(name) || named.has(name) || name === 'host' || name === 'cookie' || name === 'origin') continue;
@@ -70,9 +114,9 @@ export function upstreamHeaders(
   const cookie = withoutRelayCookie(incoming.cookie);
   if (cookie) out.cookie = cookie;
   const origin = incoming.origin;
-  if (typeof origin === 'string') out.origin = origin === `${req.protocol}://${req.host}` ? `http://${own}` : origin;
+  if (typeof origin === 'string') out.origin = isRelayOrigin(origin, scheme, req.host) ? `http://${own}` : origin;
   out['x-forwarded-for'] = req.ip;
-  out['x-forwarded-proto'] = req.protocol;
+  out['x-forwarded-proto'] = scheme;
   out['x-forwarded-host'] = req.host;
   if (prefix) out['x-forwarded-prefix'] = prefix;
   for (const [name, value] of Object.entries(extra)) out[name.toLowerCase()] = value;

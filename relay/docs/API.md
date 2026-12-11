@@ -1356,8 +1356,8 @@ OBS's own `40xx` close codes pass through as they are. Relay pings every 15 s an
 silent for 60 s. **Which OBS:** with dial-in there is one OBS per Relay, and a token limited to a
 profile reaches the same OBS. With uplinks, each plugin serves its token's profile: a phone limited
 to a profile uses an uplink of that profile, else one serving every profile, else dials (never
-another profile's plugin); an every-profile phone uses an every-profile plugin, else the default
-profile's, else any. Integration guide for the app:
+another profile's plugin); an every-profile phone (and Relay's Test connection) uses an every-profile
+plugin, else the default profile's, else dials (never a plugin limited to another profile). Integration guide for the app:
 [`LIVE-MOBILE-INTEGRATION.md`](LIVE-MOBILE-INTEGRATION.md).
 
 ### 12.3 `GET /api/v1/apps/{appId}/obs/uplink` — `obs:write` (WebSocket, v1.21, Relay Pro)
@@ -1388,7 +1388,11 @@ Sec-WebSocket-Protocol: ctd-obs-uplink.1
   `403 missing_scope` (no `obs:write`), `404 not_found` (`appId` not registered: `PUT
   /apps/{appId}` first), `409 app_owned` (another token registered it), `400 invalid` (bad app id,
   or `ctd-obs-uplink.1` not offered), `429 rate_limited` (`Retry-After`).
-- One uplink per app id: a new one replaces the old (the old gets close code 4300).
+- One uplink per app id, and one per token: a new one replaces the old (the old gets close code
+  4300), also when the same token opens it for another app id.
+- At most 4 uplinks at once on a server (all apps and tokens): one more is refused with `429
+  rate_limited` (`Retry-After: 30`) before the upgrade, or, if it raced another, closed with 4304
+  right after it. A plugin reconnecting for its own app id always has room (it replaces itself).
 
 #### Framing
 
@@ -1404,10 +1408,13 @@ one space, then the payload:
   reused on the same uplink). The payload is exactly one obs-websocket 5 JSON message as OBS or the
   client sent it (subprotocol `obswebsocket.json`; no msgpack).
 - Binary frames, a missing prefix or a control payload that isn't a JSON object close the uplink
-  with 4302. Unknown control `op`s are ignored (newer peers may send more), as are frames for a
-  channel that isn't open (a frame can cross a `close` on the way).
-- Frames from the plugin are at most 64 MB; Relay's to the plugin follow the phone's limit (1 MB).
-  Drop an OBS message larger than 64 MB and close that channel (`close`, code 1009).
+  with 4302, as do a frame for a channel Relay never opened and a control message over 64 KB.
+  Unknown control `op`s are ignored (newer peers may send more), as are frames for a channel Relay
+  has closed (a frame can cross a `close` on the way).
+- Frames from the plugin are at most 64 MB while a channel is open on the uplink (and for 5 s after
+  the last one closed, for an answer already on its way), else 1 MB (ws closes the uplink with 1009
+  past it: reconnect with backoff). Relay's to the plugin follow the phone's limit (1 MB). Drop an
+  OBS message larger than 64 MB and close that channel (`close`, code 1009).
 
 **Control messages** (channel 0):
 
@@ -1484,6 +1491,8 @@ Example (`→` plugin to Relay, `←` Relay to plugin):
 | close `4301` (revoked) | The app was removed or its token revoked: re-register (`PUT /apps/{appId}`); on `401`, stop as above. |
 | close `4302` (framing) | A bug: log it, reconnect with backoff. |
 | close `4303` (too slow) | Reconnect with backoff. |
+| close `4304` (full) | Too many uplinks on the server: reconnect with backoff, as for `429`. |
+| close `1009` (frame too large) | A frame over the limit (1 MB with no channel open): reconnect with backoff. |
 | close `1001` / network loss / timeout | Reconnect with backoff. |
 
 - **Sharing off:** while the user turns sharing off in the plugin's dock (or OBS's WebSocket server

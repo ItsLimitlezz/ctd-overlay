@@ -23,8 +23,8 @@ There are **no default credentials**, ever.
   log (and, on desktop, shows it in the app window).
 - `POST /api/v1/setup` requires that code and creates the owner. The code expires after 1 hour
   or first use; a restart issues a new one.
-- The setup endpoint **MUST** refuse requests that do not come from a loopback or private
-  address (behind a trusted proxy, the client it forwards, §7.8), so an exposed fresh install
+- The setup endpoint **MUST** refuse requests that do not come from the local network (a loopback
+  or private address as §7.8 defines it; behind a trusted proxy, the client it forwards), so an exposed fresh install
   cannot be claimed by a stranger who finds it first. It matters in `public` mode: in `local`
   mode only this machine reaches setup, and `lan` mode serves the local network only.
 
@@ -210,6 +210,12 @@ address with no forwarding header is treated as that machine's own, and one it f
 mode and at setup, and logged once so the proxy gets fixed. `SKP_TRUST_PROXY` matches any
 spelling of an address.
 
+A client is on the local network (`lan` mode, setup §7.2, Relay Pro's break-glass sign-in) when
+its address is private (RFC 1918), loopback, link-local, carrier-grade NAT (100.64.0.0/10) or IPv6
+unique-local. Other non-public ranges are nobody's local network and count as outside:
+`0.0.0.0/8`, TEST-NET (192.0.2.0/24 and the like), 192.0.0.0/24, 198.18.0.0/15, multicast,
+240.0.0.0/4 and NAT64 (`64:ff9b::/96`), though outbound requests still never go to them (§7.11).
+
 In `public` mode, a client on the local network may still use plain HTTP (OBS on the LAN needs
 no certificate); anyone else gets HTTPS only. API requests must be addressed to one of the
 platform's names: loopback, its addresses and host name (read again as they change),
@@ -240,6 +246,10 @@ requests carry none, so it works beside a proxy.
 | `Cross-Origin-Opener-Policy` | `same-origin` | — |
 | CORS | none by default; per-origin allow-list for external web apps | `*` for `GET`, and for the CORS-simple `POST /o/{slug}/log` (03 §3.4), so the sandboxed preview's `SK.log` doesn't log a CORS error each time; no credentials |
 | Template files | — | `/o/{slug}/t/{build}/*` add `Content-Security-Policy: sandbox; default-src 'none'; …`, so a package's own HTML or SVG opened directly runs without script or origin (04 §4.8) |
+
+Which column applies is decided on the path as the server routes it (dot segments resolved,
+segments percent-decoded), never on the URL as written: `/o/%2e%2e/` is the admin UI and gets its
+headers.
 
 ## 7.11 Input, uploads and processing
 

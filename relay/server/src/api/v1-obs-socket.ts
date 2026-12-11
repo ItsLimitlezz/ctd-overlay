@@ -13,7 +13,7 @@ import { classifyIp, normalizeIp } from '../tls/public-ip.js';
 import { params, sendProblem } from './http.js';
 import { APP_ID_RE } from './hub.js';
 import { MAX_SOCKETS_PER_TOKEN, obsRelayFor } from './obs-relay.js';
-import { OBS_UPLINK_SUBPROTOCOL } from './obs-uplink.js';
+import { OBS_UPLINK_SUBPROTOCOL, UPLINK_MAX_UPLINKS } from './obs-uplink.js';
 import type { V1Context } from './v1.js';
 
 const ObsWebSocketBody = z.strictObject({
@@ -71,7 +71,16 @@ export function registerObsSocketRoute(app: FastifyInstance, ctx: V1Context): vo
     }
   };
 
-  app.get('/apps/:appId/obs/uplink', { websocket: true, preHandler: [ctx.requireToken('obs:write'), ownApp, uplinkProtocol] }, (socket, req) => {
+  // UPLINK_MAX_UPLINKS at once (what this one would replace, its app id's and its token's, aside).
+  const uplinkRoom = async (req: FastifyRequest, reply: FastifyReply) => {
+    const { token } = ctx.authOf(req);
+    if (!relay.uplinks.hasRoomFor({ appId: String(params(req).appId), tokenId: token.id })) {
+      reply.header('retry-after', '30');
+      return sendProblem(reply, 429, 'rate_limited', `At most ${UPLINK_MAX_UPLINKS} OBS uplinks at once; disconnect another OBS computer first.`);
+    }
+  };
+
+  app.get('/apps/:appId/obs/uplink', { websocket: true, preHandler: [ctx.requireToken('obs:write'), ownApp, uplinkProtocol, uplinkRoom] }, (socket, req) => {
     const { token } = ctx.authOf(req);
     const appRecord = services.apps.get(String(params(req).appId));
     if (!appRecord || appRecord.tokenId !== token.id) {

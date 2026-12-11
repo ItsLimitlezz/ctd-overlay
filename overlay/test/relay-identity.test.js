@@ -263,6 +263,12 @@ test('break-glass: the owner signs in on this port from the local network; nobod
   // From the internet (a trusted proxy names the client): refused, before any password is looked at.
   const far = await login('juan', { 'x-forwarded-for': '203.0.113.9', 'x-forwarded-proto': 'https' });
   assert.equal(far.status, 403);
+  // Nor from an address that is nobody's LAN: Relay Pro's unnamed tunnel visitor (192.0.2.1), 0.0.0.0,
+  // reserved ranges and NAT64 (lan mode refuses them first; the sign-in itself refuses them too).
+  for (const ip of ['192.0.2.1', '0.0.0.0', '240.0.0.1', '198.18.0.1', '64:ff9b::a00:1']) {
+    assert.equal((await login('juan', { 'x-forwarded-for': ip, 'x-forwarded-proto': 'https' })).status, 403, ip);
+    await assert.rejects(platform.auth.login({ username: 'juan', password: PASSWORD }, { ip }), { code: 'managed' }, ip);
+  }
   // An admin, from the LAN: Overlay's own sign-in is off.
   const notOwner = await login('sam');
   assert.equal(notOwner.status, 403);
@@ -279,6 +285,10 @@ test('break-glass: the owner signs in on this port from the local network; nobod
   // From another LAN address (through a trusted proxy on this machine) too.
   const lan = await fetch(`${platform.url}/api/v1/auth/session`, { headers: { cookie, 'x-forwarded-for': '10.0.0.5', 'x-forwarded-proto': 'http' } });
   assert.equal(lan.status, 200);
+  // Not from an address that only looks private.
+  for (const ip of ['192.0.2.1', '0.0.0.0']) {
+    assert.ok(platform.auth.authenticate({ headers: { cookie }, client: { ip }, socket: { remoteAddress: '127.0.0.1' } }).error, ip);
+  }
   // A wrong password is still wrong.
   const wrong = await fetch(`${platform.url}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'juan', password: 'not the password at all' }) });
   assert.equal(wrong.status, 401);

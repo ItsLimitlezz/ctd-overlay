@@ -28,7 +28,7 @@ import { createMediaLibrary } from './media/library.js';
 import { createObsFollow } from './obs/follow.js';
 import { mediaApiRoutes } from './media/api.js';
 import { mediaRoutes } from './media/routes.js';
-import { isPrivateAddress, liveMachineNames, machineNames, normalizeIp } from './net.js';
+import { isLanClient, isPrivateAddress, liveMachineNames, machineNames, normalizeIp } from './net.js';
 import { overlayApiRoutes } from './overlays/api.js';
 import { createOverlays } from './overlays/registry.js';
 import { overlayRoutes } from './overlays/routes.js';
@@ -444,7 +444,7 @@ function admission(config, relay) {
   if (config.exposure === 'local') return undefined;
   return (req) => {
     const { ip, https } = req.client;
-    const inside = isPrivateAddress(ip);
+    const inside = isLanClient(ip);
     if (!inside && relay?.of(req).identity) return undefined;
     // SKP_ALLOW_PLAIN_INTERNET: the owner opened lan mode to the internet (a port forward).
     if (config.exposure === 'lan' && !inside && !config.allowPlainInternet) {

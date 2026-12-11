@@ -40,8 +40,13 @@ export function isTunnelRequest(req: IncomingMessage | null | undefined): boolea
 /** Address classes that never stand for a tunnel visitor. */
 const LOCAL_CLASSES = new Set(['private', 'loopback', 'cgnat', 'ula', 'link-local']);
 
-/** Stand-in client address when Cloudflare's header is missing or unusable: not LAN under any default rule. */
-export const UNKNOWN_TUNNEL_CLIENT = '0.0.0.0';
+/**
+ * Stand-in client address when Cloudflare's header is missing or unusable: 192.0.2.1 (TEST-NET-1,
+ * RFC 5737), which is nobody's LAN, here or in Overlay (overlay/src/net.js isLanClient: only RFC
+ * 1918, loopback, link-local, CGNAT and ULA are). Not 0.0.0.0, which Overlay's private-address
+ * check counts as this machine; docs/relay-pro/SIGN-IN.md.
+ */
+export const UNKNOWN_TUNNEL_CLIENT = '192.0.2.1';
 
 let defaultPolicy: LanClientPolicy | null = null;
 function policy(): LanClientPolicy {

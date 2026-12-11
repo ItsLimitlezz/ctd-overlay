@@ -3,8 +3,11 @@
 // Cloudflare's header (and never a local address), Cloudflare headers anywhere else only lower trust,
 // and the TLS module's LAN plain-HTTP handoff refuses them.
 
+import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { Socket } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -30,6 +33,8 @@ import {
 import { hasCloudflareHeaders } from './cloudflare-headers.js';
 
 const silent = pino({ level: 'silent' });
+/** Overlay's address rules (overlay/src/net.js), beside Relay in Relay Pro's repository. */
+const OVERLAY_NET = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../overlay/src/net.js');
 
 function fakeReq(remoteAddress: string | undefined, headers: http.IncomingHttpHeaders = {}): http.IncomingMessage {
   const socket = new Socket();
@@ -97,6 +102,19 @@ describe('trust decisions', () => {
     const custom = lanClientPolicy({ LAN_HTTP_CIDRS: '198.51.100.0/24' });
     expect(tunnelClientIp({ headers: { 'cf-connecting-ip': '198.51.100.4' } }, (ip) => custom.isLanClient(ip))).toBe(UNKNOWN_TUNNEL_CLIENT);
     expect(defaultLan.isLanClient(UNKNOWN_TUNNEL_CLIENT)).toBe(false);
+  });
+
+  // The joint with Overlay (Relay Pro §2/§5): the Studio proxy passes the tunnel client's address on
+  // in X-Forwarded-For, and Overlay's LAN-only rules (lan mode, setup, break-glass) read it.
+  it.skipIf(!fs.existsSync(OVERLAY_NET))('what it passes on is never a LAN client to Overlay: the stand-in, reserved ranges, NAT64', async () => {
+    const { isLanClient } = (await import(pathToFileURL(OVERLAY_NET).href)) as { isLanClient: (ip: string) => boolean };
+    expect(UNKNOWN_TUNNEL_CLIENT).toBe('192.0.2.1');
+    expect(isLanClient(UNKNOWN_TUNNEL_CLIENT)).toBe(false);
+    for (const cf of ['0.0.0.0', '0.1.2.3', '240.0.0.1', '255.255.255.255', '198.18.0.1', '192.0.0.8', '224.0.0.1', '64:ff9b::a00:1', '::', '203.0.113.9', '2001:db8::1', 'not-an-ip']) {
+      const ip = tunnelClientIp({ headers: { 'cf-connecting-ip': cf } });
+      expect(isLanClient(ip), `${cf} → ${ip}`).toBe(false);
+    }
+    expect(isLanClient('192.168.1.5')).toBe(true); // Overlay's own LAN, for contrast
   });
 });
 

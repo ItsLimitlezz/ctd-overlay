@@ -43,6 +43,23 @@ export function isPrivateAddress(ip) {
   return addr.startsWith('::') || /^f[cd]/.test(addr) || /^fe[89ab]/.test(addr) || addr.startsWith('ff') || addr.startsWith('64:ff9b:');
 }
 
+// Whether a client's address is on the local network, for the rules that let only it in (lan
+// mode, setup, the managed-mode break-glass sign-in): RFC 1918, loopback, link-local, carrier-grade
+// NAT (where VPNs such as Tailscale live) and IPv6 unique-local. Narrower than isPrivateAddress on
+// purpose, which is for where downloads may never go: 0.0.0.0/8, TEST-NET, 198.18.0.0/15,
+// multicast, 240.0.0.0/4 and NAT64 (64:ff9b::/96) are nobody's LAN, and Relay Pro uses a TEST-NET
+// address (192.0.2.1) for a tunnel visitor it can't name (docs/relay-pro/SIGN-IN.md).
+export function isLanClient(ip) {
+  const addr = normalizeIp(ip);
+  if (isIP(addr) === 4) {
+    const [a, b] = addr.split('.').map(Number);
+    return a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  if (isIP(addr.split('%')[0]) !== 6) return false;
+  return addr === '::1' || /^f[cd][0-9a-f]{2}:/.test(addr) || /^fe[89ab][0-9a-f]:/.test(addr);
+}
+
 // Headers a proxy adds to what it forwards.
 export const FORWARDING =['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host', 'forwarded', 'x-real-ip', 'via'];
 
