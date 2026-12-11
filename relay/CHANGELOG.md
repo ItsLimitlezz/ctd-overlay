@@ -4,6 +4,37 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 
 ## Unreleased (Relay Pro)
 
+Relay Pro (CTD Relay and CTD Overlay as one install, the repository's `docs/PLAN.md`) is unreleased:
+no version is bumped here. Releasing is a separate step with the owner. Entries are newest first.
+
+**Audit fixes (#48, #49).** No API revision of its own (the OBS uplink's limits are in API.md §12.3).
+No database schema change.
+
+### Fixed
+- **Relay closes `app.db` at the end of shutdown** (WAL checkpointed, no `-wal` left after a clean
+  stop); reports, music and issue history share the one connection.
+- **Private data directory:** umask 077 in `main()`, `DATA_DIR` made 0700 (a warning when it can't
+  be), older `app.db` files 0600, imported databases 0600.
+- **`relay-pro import` with a left-over `-wal`** (a stopped Relay 0.2.120 or older): copied byte for
+  byte with its `-shm` into the import's scratch directory, replayed and checked there, then
+  `VACUUM INTO`. The old directories are never written to (dry run included).
+- **`SKP_HOSTS` default for the Studio:** unless the operator set it, Overlay gets what Relay knows
+  (the OBS ingest host, `LAN_HTTP_HOST`, this machine's LAN addresses, the public host;
+  `studio/hosts.ts`), so CTD OBS gets overlay addresses after the move.
+- **OBS uplink limits:** one uplink per token and at most 4 in all (`429` / close `4304`); frames
+  over 1 MB only while a session is open; a channel never opened, or a big control message, closes
+  it.
+- **Profile routing:** a phone allowed every profile never uses a plugin's uplink limited to some
+  profiles.
+- **Studio proxy:** through the tunnel the client's scheme is `https` (the `Origin` match and
+  `X-Forwarded-Proto`, so the Studio saves and its links say https); the client's `Connection`
+  header can never name end-to-end headers (`Authorization`, `Cookie`, `Content-*`, `x-skp-*`); an
+  Overlay token alone never reaches Overlay's setup, sign-in/session or OpenAPI routes.
+- **Tunnel visitors:** Relay's stand-in client address is `192.0.2.1` (TEST-NET-1, nobody's LAN),
+  and Overlay's LAN rules use `isLanClient`.
+- `deploy/truenas/relay-pro.yaml` (Relay Pro's TrueNAS YAML) and MOVING-OVER.md's TrueNAS steps
+  (the old apps' host ports, stop then snapshot).
+
 **SRT encryption: one SRT passphrase per install, on by default.** API revision **1.22** (additive). No database schema change (a new secret and a new setting row).
 
 ### Added
@@ -14,7 +45,7 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
 
 ### Changed
 - **On for existing installs too.** An install that had SRT gets a new passphrase on update: every SRT sender (OBS over SRT, BELABOX, Moblin, extra feeds) and every SRT Pull link has to be updated with its new address. Settings → OBS setup says so until dismissed. RTMP is not affected.
-- Remote-video advice everywhere (docs, OBS setup, extra feeds, Remote access): OBS outside your network sends over a forwarded SRT port (8890/udp, 5000/udp for SRTLA), encrypted with the SRT passphrase; RTMP 1935 is never forwarded; everything else uses the Cloudflare tunnel. The VPN/Tailscale suggestions are gone.
+- Remote-video advice everywhere (docs, OBS setup, extra feeds, Remote access): OBS outside your network sends over a forwarded SRT port (8890/udp, 5000/udp for SRTLA), encrypted with the SRT passphrase; RTMP 1935 is never forwarded; the web UI and the apps use Relay's own HTTPS on a forwarded 443/80, or the optional Cloudflare tunnel. The VPN/Tailscale suggestions are gone.
 - The log redactor also hides `passphrase=` values.
 
 **OBS uplink.** API revision **1.21**. No database change.
@@ -33,6 +64,46 @@ Versions follow the hub's CONVENTIONS.md → Versioning. Each release that ships
   the answer says whether the app's uplink is connected.
 
 The plugin side is in the CTD OBS repo.
+
+**The Studio, one sign-in, the internal link and the OBS webhook, remote access, the import.** API
+revision **1.20** (additive). Relay's database schema is unchanged; Overlay's data lives under
+`DATA_DIR`.
+
+### Added
+- **API 1.20** (docs/API.md §20):
+  - **OBS webhook** `POST /api/v1/hooks/obs/{secret}` (no token: a secret per profile, made,
+    replaced and revoked in Settings → OBS → OBS webhook) for an OBS script, Advanced Scene
+    Switcher or a Stream Deck: `{ recording, streaming, scene, canvas }` become the same
+    `obs.output` / `obs.scene` events as the plugin's, from app id `obs-webhook`;
+    `GET /api/v1/profiles/{id}/obs` lists it with `webhook: true`. Admin routes
+    `GET`/`POST /api/obs-webhooks`, `DELETE /api/obs-webhooks/{profileId}`.
+  - **The internal link:** at startup Relay issues the built-in token "Relay Pro Studio (built in)"
+    (can't be revoked: `409 builtin_token`), writes it to `$DATA_DIR/overlay-config/relay-internal.token`
+    (0600), and serves `/api/v1` on a loopback-only listener (`RELAY_INTERNAL_PORT`, default a free
+    port). The Studio connects through it with no pairing, so CTD OBS gets overlays, scenes and the
+    summary from Relay as before.
+- **The Studio** (docs/relay-pro/STUDIO.md): Relay runs CTD Overlay as a child process
+  (`OVERLAY_DIR`, `OVERLAY_PORT` 4848; `STUDIO=off` turns it off), restarts it with backoff, and
+  serves it under `/studio/` (admin UI and API), `/o/`, `/sdk/` and `/media/` on its own port. A
+  crash in Overlay never stops a stream. `GET /api/system/studio` (state, pid, restarts, last exit)
+  and `"studio": "<state>"` on `/healthz`. One image: the repository root's `Dockerfile`.
+- **One sign-in** (docs/relay-pro/SIGN-IN.md): people sign in to Relay; Relay passes who they are
+  to Overlay in a signed `x-relaypro-identity` header over loopback (HMAC-SHA256, 30 s, one use, its
+  secret in `$DATA_DIR/overlay-config/relay-identity.key`), stripped from every incoming request.
+  Admins are Overlay admins, operators operators, the one who set Relay Pro up its owner.
+- **Cloudflare tunnel, optional** (docs/relay-pro/REMOTE-ACCESS.md): an alternative to forwarding
+  443/80, off unless a token is set (Settings → Remote access, or `TUNNEL_TOKEN`). Relay runs
+  `cloudflared` 2026.11.2 (pinned, checksum-verified; `CLOUDFLARED_BIN`) with the token in its
+  environment and its log redacted, on a loopback listener of its own (`TUNNEL_PORT`, 8090) whose
+  requests count as internet traffic. `services.publicBaseUrl()` falls back to the tunnel's
+  hostname. With a token set, `TLS_MODE=auto` skips Let's Encrypt, so a forwarded 443 beside the
+  tunnel serves the self-signed certificate: use one or the other. Admin routes
+  `GET`/`PUT /api/remote-access`, `PUT`/`DELETE /api/remote-access/token`.
+- **The import command** (docs/relay-pro/MOVING-OVER.md): `relay-pro import --relay <dir>
+  --overlay <dir> --overlay-config <dir>` (`npm run import` from `relay/`) moves regular CTD Relay's
+  and CTD Overlay's data into Relay Pro's `DATA_DIR`: databases with `VACUUM INTO`, both master keys
+  checked to decrypt first, `--dry-run`, `--force` (a `pre-import-<time>/` backup), `--live`. The
+  old directories are only read. Overlay's paired CTD Relay connection becomes the built-in one.
 
 ## 0.2.120 (2026-11-29)
 

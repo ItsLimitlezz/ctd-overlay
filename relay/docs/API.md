@@ -21,8 +21,8 @@ scripts. It is separate from the web UI's own session-cookie API.
 | From | URL | Notes |
 |---|---|---|
 | Same LAN / same NAS (CTD Overlay, OBS) | `http://<NAS-IP>:<HTTP_PORT>/api/v1` — TrueNAS: `http://<NAS-IP>:30080/api/v1` | Plain HTTP, served **only to private-network clients** (10/8, 172.16/12, 192.168/16, 100.64/10, loopback, fc00::/7, link-local). Internet clients on this port are redirected to HTTPS. Simplest for LAN apps: no certificate to trust. |
-| Anywhere | `https://<public IP or host>/api/v1`, or on the LAN `https://<NAS-IP>:30443/api/v1` | The certificate is Let's Encrypt for the public IP/host, or self-signed. Self-signed: pin the SHA-256 fingerprint shown in **Settings → API** (`tlsFingerprint256`). |
-| Anywhere, with no port forwarding (Relay Pro) | `https://<tunnel hostname>/api/v1` | Through a Cloudflare tunnel Relay opens itself (Settings → Remote access). Cloudflare's certificate: the system trust check passes, nothing to pin. WebSockets (`/api/v1/obs/socket`, the CTD OBS plugin's OBS uplink `/api/v1/apps/{appId}/obs/uplink`, `/api/v1/events`) work through it. RTMP/SRT don't. |
+| Anywhere (the router forwards TCP 443 and 80) | `https://<public IP or host>/api/v1`, or on the LAN `https://<NAS-IP>:30443/api/v1` | The certificate is Let's Encrypt for the public IP/host, or self-signed. Self-signed: pin the SHA-256 fingerprint shown in **Settings → API** (`tlsFingerprint256`). |
+| Anywhere, through the optional Cloudflare tunnel instead (Relay Pro) | `https://<tunnel hostname>/api/v1` | Through a Cloudflare tunnel Relay opens itself, off unless a tunnel token is set (Settings → Remote access). Cloudflare's certificate: the system trust check passes, nothing to pin. WebSockets (`/api/v1/obs/socket`, the CTD OBS plugin's OBS uplink `/api/v1/apps/{appId}/obs/uplink`, `/api/v1/events`) work through it. RTMP/SRT don't. |
 
 `/dock` and `/overlay/*` follow the same rule (LAN HTTP or HTTPS).
 
@@ -1244,7 +1244,7 @@ ctdrelay://connect?v=1&api=<public API URL>&lan=<LAN API URL>&fp=<certificate SH
 
 | Parameter | |
 |---|---|
-| `api` | The public HTTPS address of the API (`https://<public IP or domain>/api/v1`): what a phone on mobile data uses. The router must forward port 443 to CTD Relay, unless Relay Pro reaches the internet through its Cloudflare tunnel: then `api` is the tunnel's address (the **Public address** setting, else the tunnel's public hostname) and nothing is forwarded. |
+| `api` | The public HTTPS address of the API (`https://<public IP or domain>/api/v1`): what a phone on mobile data uses. The router forwards port 443 (and 80, for Let's Encrypt) to CTD Relay. With Relay Pro's optional Cloudflare tunnel instead, `api` is the tunnel's address (the **Public address** setting, else the tunnel's public hostname). |
 | `lan` | The LAN address (optional): try it first on the same network, it's faster. |
 | `fp` | SHA-256 fingerprint of the certificate (optional). With a self-signed certificate, pin it: accept the server only if its certificate matches. |
 | `code` | One-time secret, valid **5 minutes**, works **once**. |

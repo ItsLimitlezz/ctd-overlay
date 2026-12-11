@@ -81,9 +81,9 @@ describe('LAN path and client rules', () => {
     ['fd12::1', true],
     ['fe80::1', true],
     ['169.254.1.1', true],
-    ['93.184.216.34', false],
-    ['::ffff:93.184.216.34', false],
-    ['2001:4860::8888', false],
+    ['203.0.113.34', false],
+    ['::ffff:203.0.113.34', false],
+    ['2001:db8::8888', false],
     ['', false],
     [undefined, false],
   ])('isLanClient(%s) = %s', (ip, lan) => {
@@ -130,7 +130,7 @@ describe('lanClientPolicy (LAN_HTTP / LAN_HTTP_CIDRS)', () => {
     expect(p.enabled).toBe(true);
     expect(p.warnings).toEqual([]);
     expect(p.isLanClient('172.17.0.1')).toBe(true);
-    expect(p.isLanClient('93.184.216.34')).toBe(false);
+    expect(p.isLanClient('203.0.113.34')).toBe(false);
     expect(lanClientPolicy({ LAN_HTTP: 'on' }).isLanClient('10.1.2.3')).toBe(true);
   });
 

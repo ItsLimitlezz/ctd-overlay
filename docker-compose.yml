@@ -1,0 +1,63 @@
+# Relay Pro (CTD Relay and CTD Overlay in one container) on a generic Docker host (Linux server, mini PC).
+# Derived from relay/docker-compose.yml; builds the repository root's Dockerfile and publishes Overlay's
+# port (4848) too. TrueNAS: use deploy/truenas/relay-pro.yaml instead.
+#
+# First start:
+#   cp relay/.env.example .env        # optional settings (Let's Encrypt e-mail, domain, SKP_HOSTS, ...)
+#   mkdir -p data && sudo chown 568:568 data    # the container runs as uid/gid 568
+#   docker compose up -d --build
+#   docker compose logs | grep setupCode    # one-time code to create the admin account
+# Then open https://<this-host> (LAN), the Studio at https://<this-host>/studio/, or
+# https://<your-public-ip> once your router forwards port 443.
+#
+# Moving over from CTD Relay and CTD Overlay (docs/relay-pro/MOVING-OVER.md), with the container stopped:
+#   docker compose run --rm relay-pro relay-pro import --relay /old/relay --overlay /old/overlay \
+#     --overlay-config /old/overlay-config --dry-run     (mount the old folders under /old first)
+#
+# Locked out (forgotten password / lost 2FA)? Prints a new password, turns off 2FA, signs the user out:
+#   docker compose exec relay-pro relay-pro cli list-users
+#   docker compose exec relay-pro relay-pro cli reset-password <username>
+
+name: relay-pro
+
+services:
+  relay-pro:
+    image: relay-pro:local
+    build: .
+    restart: unless-stopped
+    init: true
+    # Chromium (browser-driven platforms) needs more than Docker's default 64 MB of shared memory.
+    shm_size: 1gb
+    # Time to end lives cleanly on every platform before Docker kills the container.
+    stop_grace_period: 30s
+    ports:
+      # Router: forward public TCP 443 and 80 to this host: Relay's own HTTPS, with a Let's Encrypt
+      # certificate for your public IP (no domain needed). The optional Cloudflare tunnel (Settings > Remote
+      # access, docs/relay-pro/REMOTE-ACCESS.md) replaces these two forwards; with a token set Relay skips
+      # Let's Encrypt, so use one or the other. The OBS computer needs no port: the CTD OBS plugin connects out.
+      - "443:8443" # web UI (HTTPS), the Studio at /studio/, overlays at /o/
+      - "80:8080" # Let's Encrypt HTTP-01 challenges + redirect to HTTPS (needed for automatic certificates);
+      #             LAN clients also get /api/v1, /dock and /overlay over plain HTTP here (LAN_HTTP)
+      - "1935:1935" # RTMP from OBS. LAN only: NEVER port-forward 1935 on your router.
+      - "8890:8890/udp" # SRT (relay/docs/SRT.md), encrypted with the SRT passphrase. Forward on the router only for senders/readers outside the LAN.
+      - "5000:5000/udp" # SRTLA (relay/docs/SRTLA.md): bonded SRT from BELABOX/Moblin. Forward on the router only for bonded senders.
+      - "4848:4848" # CTD Overlay's own port: OBS on the LAN opens overlays at http://<this-host>:4848/o/... LAN only, never forward.
+    env_file:
+      - path: .env
+        required: false
+    # Docker Desktop (Windows/macOS) and rootless Docker/Podman: put LAN_HTTP=off in .env (relay/docs/SECURITY.md#lan-plain-http).
+    environment:
+      TLS_MODE: ${TLS_MODE:-auto}
+    volumes:
+      # Relay's database, master.key (decrypts your stored keys/tokens), certificates, and the Studio's
+      # data (overlay/) and key (overlay-config/). Back this folder up.
+      - ./data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

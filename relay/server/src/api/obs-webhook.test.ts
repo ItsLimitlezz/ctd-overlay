@@ -144,7 +144,9 @@ describe('POST /api/v1/hooks/obs/:secret', () => {
       expectProblem(await hook(secret, body), 400, 'invalid');
     }
     expectProblem(await hook(secret, '{not json'), 400, 'invalid');
-    expect((await hook(secret, 'x'.repeat(5000))).statusCode).toBe(413);
+    expectProblem(await hook(secret, 'x'.repeat(5000)), 413, 'invalid');
+    // A secret over 100 characters is refused by the router (OpenAPI and API.md §20.1 list it).
+    expect((await hook('A'.repeat(101), { recording: true })).statusCode).toBe(414);
     expect(await polled()).toEqual([]);
   });
 

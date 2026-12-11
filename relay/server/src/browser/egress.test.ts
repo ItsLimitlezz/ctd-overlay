@@ -40,12 +40,14 @@ describe('nonPublicHostReason', () => {
   it('refuses localhost names and names that resolve to private addresses', async () => {
     expect(await check('http://localhost:8443/')).toContain('localhost');
     expect(await check('http://app.localhost/')).toContain('localhost');
+    // Routable public addresses on purpose in these tests: egress refuses RFC 5737 ones as reserved.
     const lookup = lookupTable({ 'truenas.lan': ['192.168.1.20'], 'mixed.example': ['93.184.216.34', '10.1.1.1'] });
     expect(await check('https://truenas.lan/', lookup)).toContain('private (LAN)');
     expect(await check('https://mixed.example/', lookup)).toContain('private (LAN)');
   });
 
   it('allows public hosts and names that do not resolve', async () => {
+    // Routable public addresses on purpose: egress refuses RFC 5737 (reserved) ones.
     const lookup = lookupTable({ 'www.instagram.com': ['157.240.1.174', '2a03:2880:f12f:83:face:b00c:0:25de'] });
     expect(await check('https://www.instagram.com/accounts/login/', lookup)).toBeNull();
     expect(await check('https://8.8.8.8/')).toBeNull();

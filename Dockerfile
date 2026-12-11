@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # Relay Pro: CTD Relay and CTD Overlay in one image. Relay (relay/Dockerfile, which this follows
-# stage for stage) is the front door: web UI + API, MediaMTX, FFmpeg, srtla_rec, cloudflared (remote
-# access without port forwarding, §5), Playwright Chromium. Overlay (overlay/: plain JavaScript, no npm packages) is copied in as it is and run by
+# stage for stage) is the front door: web UI + API, MediaMTX, FFmpeg, srtla_rec, cloudflared (the
+# optional Cloudflare tunnel, §5), Playwright Chromium. Overlay (overlay/: plain JavaScript, no npm packages) is copied in as it is and run by
 # Relay as a supervised child process (relay/server/src/studio/, docs/relay-pro/STUDIO.md). It needs
 # only Node 24, which Relay's image has, and Relay's static ffmpeg (SKP_FFMPEG defaults to FFMPEG_BIN).
 # Build from the repository root (the context holds both halves):

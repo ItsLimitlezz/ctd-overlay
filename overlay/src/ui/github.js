@@ -134,7 +134,7 @@ export function repoTest({ input, pick = false, onChange, here = false, onLink }
     const repo = repoOf(input.value);
     reset();
     if (!repo) {
-      mount(results, notice('Enter a GitHub repository as owner/name, like ItsLimitlezz/miamiorbust-live.', 'danger'));
+      mount(results, notice('Enter a GitHub repository as owner/name, like example-org/show-graphics.', 'danger'));
       return;
     }
     const mine = asked;

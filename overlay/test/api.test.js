@@ -310,7 +310,7 @@ test('overlays: create, read, change settings and slug, upgrade (dry run), rever
 });
 
 test('templates: list, read with previews, install a package or a URL, validate, uninstall (not while used); sources', async (t) => {
-  const lookup = async () => [{ address: '140.82.112.6', family: 4 }];
+  const lookup = async () => [{ address: '203.0.113.6', family: 4 }];
   const fake = async (url) => new Response(JSON.stringify({ message: 'Not Found' }), { status: 404, headers: { 'content-type': 'application/json' } });
   const { platform, api } = await start(t, { fetch: fake, lookup });
   const list = (await api('GET', '/templates')).body.items;
@@ -358,7 +358,7 @@ test('a package too large inside (a zip bomb), sent or downloaded, is a 422: the
   // 4 MiB of zeros deflate to a few KiB: over the zip limits' ratio (templates/zip.js).
   const bomb = writeZip([{ name: 'template.json', data: JSON.stringify({ id: 'dev.skp.bomb', version: '1.0.0' }) }, { name: 'zeros.bin', data: Buffer.alloc(4 * 1024 * 1024) }]);
   assert.ok(bomb.length < 64 * 1024);
-  const lookup = async () => [{ address: '140.82.112.6', family: 4 }];
+  const lookup = async () => [{ address: '203.0.113.6', family: 4 }];
   const fake = async () => new Response(bomb, { status: 200, headers: { 'content-type': 'application/octet-stream', 'content-length': String(bomb.length) } });
   const { api } = await start(t, { fetch: fake, lookup });
   const sent = await api('POST', '/templates', bomb);

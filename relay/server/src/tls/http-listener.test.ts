@@ -36,7 +36,7 @@ describe('parseHostHeader', () => {
   it.each([
     ['example.com', 'example.com'],
     ['Example.COM:8080', 'example.com'],
-    ['93.184.216.34:80', '93.184.216.34'],
+    ['203.0.113.34:80', '203.0.113.34'],
     ['[2001:DB8::1]:80', '[2001:db8::1]'],
     ['[::1]', '[::1]'],
   ])('%s -> %s', (input, out) => {
@@ -73,8 +73,8 @@ describe('routeHttpRequest', () => {
   });
 
   it('omits the port for 443 and handles IPv6 hosts and absolute-form targets', () => {
-    expect(routeHttpRequest({ method: 'GET', url: '/', host: '93.184.216.34' }, { publicPort: 443, challenges }).headers.location).toBe(
-      'https://93.184.216.34/',
+    expect(routeHttpRequest({ method: 'GET', url: '/', host: '203.0.113.34' }, { publicPort: 443, challenges }).headers.location).toBe(
+      'https://203.0.113.34/',
     );
     expect(routeHttpRequest({ method: 'GET', url: '/x', host: '[2001:db8::1]:80' }, { publicPort: 443, challenges }).headers.location).toBe(
       'https://[2001:db8::1]/x',
@@ -119,12 +119,12 @@ describe('createHttpListener (real socket)', () => {
 
   it('answers a challenge with the key authorization as text/plain', async () => {
     challenges.set('token123', 'token123.thumb');
-    const r = await get(port, '/.well-known/acme-challenge/token123', '93.184.216.34');
+    const r = await get(port, '/.well-known/acme-challenge/token123', '203.0.113.34');
     expect(r.status).toBe(200);
     expect(r.headers['content-type']).toMatch(/^text\/plain/);
     expect(r.body).toBe('token123.thumb');
     challenges.delete('token123');
-    expect((await get(port, '/.well-known/acme-challenge/token123', '93.184.216.34')).status).toBe(404);
+    expect((await get(port, '/.well-known/acme-challenge/token123', '203.0.113.34')).status).toBe(404);
   });
 
   it('redirects with the non-443 public port', async () => {

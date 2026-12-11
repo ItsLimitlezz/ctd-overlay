@@ -27,9 +27,9 @@ port (default 5000), which Relay forwards into this SRT listener: see [SRTLA.md]
 2. **Router:** forward **UDP 8890** (and **UDP 5000** for SRTLA, [SRTLA.md](SRTLA.md)) to the server,
    and **only those**, when a sender or reader is outside your LAN (OBS away from home, a remote
    guest, a second studio). **Never forward 1935** (RTMP): it is not encrypted and is for the LAN
-   only. The web UI and the apps don't need a forward either: they go through the Cloudflare tunnel
-   (Settings → Remote access, [REMOTE-ACCESS.md](../../docs/relay-pro/REMOTE-ACCESS.md)). On a LAN,
-   forward nothing.
+   only. The web UI and the apps use Relay's own HTTPS (TCP 443 and 80 forwarded, with its Let's
+   Encrypt certificate), or the optional Cloudflare tunnel instead (Settings → Remote access,
+   [REMOTE-ACCESS.md](../../docs/relay-pro/REMOTE-ACCESS.md)). On a LAN, forward nothing.
    Forwarding needs a public IPv4 on the router's WAN side: behind CGNAT (WAN address in
    `100.64.0.0/10`, or not the one the internet sees) no forward reaches the server.
 3. **Keep SRT encryption on** (Settings → OBS setup → SRT encryption, the default) whenever UDP 8890
@@ -70,8 +70,8 @@ You don't have to build these by hand. Relay shows them with your keys in:
 - a guest's **Copy ingest details**
 - the Pull link panel → "SRT pull link"
 
-**From outside your network** the address must name your home connection, not the Cloudflare tunnel
-(it carries HTTP only, and Relay never uses its hostname for RTMP/SRT): a DNS name of your own that
+**From outside your network** the address must name your home connection, not a Cloudflare tunnel's
+hostname if you use one (it carries HTTP only, and Relay never uses its hostname for RTMP/SRT): a DNS name of your own that
 points at your public IP **without** Cloudflare's proxy (grey cloud, or a dynamic-DNS name), or the
 public IP itself, e.g. `srt://203.0.113.7:8890?streamid=…`. Set it as the Ingest host, or keep the
 Ingest host on the LAN address for RTMP and swap only the host in the SRT address you paste into the

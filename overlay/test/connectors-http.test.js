@@ -104,7 +104,7 @@ test('an operator-typed address: local network only over plain http, never link-
   await assert.rejects(createHttpClient().request('http://[64:ff9b::a9fe:a9fe]/latest', { egress: 'lan' }), (err) => err.code === 'egress' && /link-local/.test(err.message));
   await assert.rejects(createHttpClient().request('http://[::a9fe:a9fe]/', { egress: 'lan' }), (err) => err.code === 'egress' && /link-local/.test(err.message));
   const lookups = [];
-  const lookup = async (host) => { lookups.push(host); return host === 'evil.example' ? [{ address: '169.254.169.254', family: 4 }] : [{ address: '8.8.8.8', family: 4 }]; };
+  const lookup = async (host) => { lookups.push(host); return host === 'evil.example' ? [{ address: '169.254.169.254', family: 4 }] : [{ address: '203.0.113.8', family: 4 }]; };
   const c = createHttpClient({ lookup });
   await assert.rejects(c.request('http://169.254.169.254/latest/meta-data', { egress: 'lan' }), (err) => err.code === 'egress' && /link-local/.test(err.message));
   await assert.rejects(c.request('http://evil.example/', { egress: 'lan' }), (err) => err.code === 'egress' && /link-local/.test(err.message));

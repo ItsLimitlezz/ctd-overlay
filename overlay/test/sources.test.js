@@ -110,7 +110,7 @@ function fakeGithub({ rotate = false } = {}) {
 }
 
 // Name lookups, faked like GitHub: every name is public, but intranet ones (*.lan) are on the local network.
-const LOOKUP = async (host) => [{ address: /\.lan$/.test(host) ? '192.168.1.20' : '93.184.216.34', family: 4 }];
+const LOOKUP = async (host) => [{ address: /\.lan$/.test(host) ? '192.168.1.20' : '203.0.113.34', family: 4 }];
 
 function dirs(t, env = {}) {
   const root = tempDir(t);
@@ -683,6 +683,7 @@ test('the same tag under a new ETag is still one small request', async (t) => {
 
 test('downloads go to the public internet only, unless the owner allows otherwise (07 §7.11)', async (t) => {
   for (const ip of ['127.0.0.1', '10.0.0.5', '172.16.1.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '224.0.0.1']) assert.equal(isPrivateAddress(ip), true, ip);
+  // Routable public addresses on purpose (not RFC 5737): this checks that real public ones are public.
   for (const ip of ['93.184.216.34', '8.8.8.8', '172.32.0.1', '2606:4700::1111']) assert.equal(isPrivateAddress(ip), false, ip);
   const { config } = dirs(t);
   const ok = async () => new Response(pkgWith('1.0.0'));
@@ -713,7 +714,7 @@ test('without a fetch passed in, a download connects only to the address it chec
     const calls = [];
     const lookup = async (host) => {
       calls.push(host);
-      return [{ address: calls.length === 1 ? '93.184.216.34' : '169.254.169.254', family: 4 }];
+      return [{ address: calls.length === 1 ? '203.0.113.34' : '169.254.169.254', family: 4 }];
     };
     return Object.assign(lookup, { calls });
   };

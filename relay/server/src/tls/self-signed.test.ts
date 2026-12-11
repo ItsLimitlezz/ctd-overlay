@@ -16,8 +16,8 @@ afterEach(async () => {
 
 describe('selfSignedNames', () => {
   it('orders PUBLIC_HOST, public IP, localhost, loopbacks, LAN IPs and dedupes', () => {
-    const names = selfSignedNames({ publicIp: '93.184.216.34', publicHost: 'NAS.Example.com', lanIps: ['192.168.1.20', '127.0.0.1'] });
-    expect(names).toEqual({ dns: ['nas.example.com', 'localhost'], ip: ['93.184.216.34', '127.0.0.1', '::1', '192.168.1.20'] });
+    const names = selfSignedNames({ publicIp: '203.0.113.34', publicHost: 'NAS.Example.com', lanIps: ['192.168.1.20', '127.0.0.1'] });
+    expect(names).toEqual({ dns: ['nas.example.com', 'localhost'], ip: ['203.0.113.34', '127.0.0.1', '::1', '192.168.1.20'] });
   });
 
   it('treats an IP PUBLIC_HOST as an IP SAN and skips invalid host names', () => {
@@ -27,7 +27,7 @@ describe('selfSignedNames', () => {
 });
 
 describe('loadOrCreateSelfSigned', () => {
-  const names = selfSignedNames({ publicIp: '93.184.216.34', publicHost: null, lanIps: ['192.168.1.20'] });
+  const names = selfSignedNames({ publicIp: '203.0.113.34', publicHost: null, lanIps: ['192.168.1.20'] });
 
   it('generates an EC certificate with the SANs as dNSName/iPAddress entries, valid ~1 year', async () => {
     const now = Date.now();
@@ -36,11 +36,11 @@ describe('loadOrCreateSelfSigned', () => {
 
     const x = new crypto.X509Certificate(r.material.cert);
     expect(x.subjectAltName).toContain('DNS:localhost');
-    expect(x.subjectAltName).toContain('IP Address:93.184.216.34');
+    expect(x.subjectAltName).toContain('IP Address:203.0.113.34');
     expect(x.subjectAltName).toContain('IP Address:192.168.1.20');
     expect(x.subjectAltName).toContain('IP Address:127.0.0.1');
     expect(x.subjectAltName).toContain('IP Address:0:0:0:0:0:0:0:1');
-    expect(x.checkIP('93.184.216.34')).toBe('93.184.216.34');
+    expect(x.checkIP('203.0.113.34')).toBe('203.0.113.34');
     expect(x.publicKey.asymmetricKeyType).toBe('ec');
     expect(keyMatchesCert(r.material.key, r.material.cert)).toBe(true);
 
@@ -51,7 +51,7 @@ describe('loadOrCreateSelfSigned', () => {
     const files = selfSignedFiles(dir);
     await expect(fs.readFile(files.certFile, 'utf8')).resolves.toBe(r.material.cert);
     await expect(fs.readFile(files.keyFile, 'utf8')).resolves.toBe(r.material.key);
-    expect(r.info.ip).toEqual(['93.184.216.34', '127.0.0.1', '::1', '192.168.1.20']);
+    expect(r.info.ip).toEqual(['203.0.113.34', '127.0.0.1', '::1', '192.168.1.20']);
   });
 
   it('reuses the persisted certificate while it covers the names and has >30 days left', async () => {

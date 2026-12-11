@@ -12,7 +12,7 @@ import { startFakeGithub } from './fixtures/fake-github.mjs';
 import { defer, DIAG_DIR, memoryLogger, packTemplate, tempDir } from './helpers.js';
 
 const PASSWORD = 'correct horse battery staple';
-const REPO = 'ItsLimitlezz/miamiorbust-live';
+const REPO = 'example-org/show-graphics';
 const ID = 'com.itslimitlezz.miami-or-bust';
 const TOKEN = 'github_pat_11AAAAAAA0123456789_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ';
 const opts = { skip: browserSkip, timeout: 180000 };
@@ -92,7 +92,7 @@ test('Settings → Integrations → GitHub: a private repository says to connect
   // Templates → Install → Test: the releases, the newest published one and its file chosen.
   await go('/templates');
   await openInstall();
-  await page.waitFor('[...document.querySelectorAll("dialog[open] .notice.ok")].some((n) => n.textContent === "Can read ItsLimitlezz/miamiorbust-live (private) as @ItsLimitlezz.")', 10000);
+  await page.waitFor('[...document.querySelectorAll("dialog[open] .notice.ok")].some((n) => n.textContent === "Can read example-org/show-graphics (private) as @ItsLimitlezz.")', 10000);
   const releases = await page.eval('[...document.querySelectorAll("dialog[open] input[type=radio]")].map((r) => [r.value, r.checked])');
   assert.deepEqual(releases, [['overlay-v1.1.0-rc.1', false], ['overlay-v1.0.0', true], ['miami-or-bust-1.0.0.zip', true]]);
   assert.match(await text(page, 'dialog[open] fieldset'), /Pre-release/);

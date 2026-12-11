@@ -38,7 +38,8 @@ describe('Settings → Remote access', () => {
 
   it('off: explains it in plain words, asks for the token, shows the Cloudflare checklist with the tunnel port', () => {
     const out = renderToStaticMarkup(<RemoteAccessView data={response()} onSaved={noop} />);
-    expect(out).toContain('Reach Relay Pro from anywhere without opening ports on your router');
+    expect(out).toContain('Optional: reach Relay Pro through a Cloudflare tunnel instead of forwarding ports 443 and 80');
+    expect(out).toContain('forward TCP 443 and 80');
     expect(out).toContain('Save token');
     expect(out).toContain('type="password"');
     expect(out).toContain('localhost:8090');

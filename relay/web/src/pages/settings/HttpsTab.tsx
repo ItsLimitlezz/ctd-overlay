@@ -96,8 +96,8 @@ export function HttpsTab({ tls, onRefresh, refreshing }: HttpsTabProps) {
           </ol>
           {/* Relay Pro §5 */}
           <p className="field-help">
-            Rather not forward anything? <strong>Settings → Remote access</strong> reaches Relay from anywhere through a Cloudflare tunnel
-            instead, with no ports opened on the router.
+            Optional alternative: <strong>Settings → Remote access</strong> reaches Relay through a Cloudflare tunnel instead (for example
+            behind CGNAT). While a tunnel token is set Relay doesn't ask Let's Encrypt, so use one or the other.
           </p>
         </Card>
         <Card title="Your own domain or reverse proxy" subtitle="Optional. Set these in the container environment, then restart it.">

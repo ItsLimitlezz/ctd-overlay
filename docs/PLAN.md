@@ -9,10 +9,25 @@ regular Overlay are sunset once Relay Pro has run real shows. Juan's brief, 2026
   belongs to (go-live at 9:30, a show scheduled for 9:35: the same night) and runs it.
 - **CTD OBS connects to one server** and gets everything there: overlays, scenes, the show. OBS
   tells it when it records or stops, with a plain webhook too.
-- **No port forwarding** for anything: OBS, the phone app, remote access.
+- **Nothing opened on the OBS computer.** Remote access by forwarding 443/80 to Relay's own HTTPS
+  (Let's Encrypt, IP certificate, no domain needed); a Cloudflare tunnel is an optional alternative
+  (off unless a tunnel token is set). Remote OBS video over encrypted SRT (UDP 8890, plus 5000 only
+  for SRTLA). Never 1935 (owner's decisions, 2026-12-11, below).
 - **Move over from regular Relay and Overlay**: users, connections and platform API keys, and the
   overlays with their URLs.
 - Later: CTD's own platform API keys in release builds, so people download it and sign in.
+
+**The owner's decisions (2026-12-11)**, which every document follows:
+- One owner runs this privately.
+- Web traffic: the router forwards TCP 443 and 80 to Relay's own HTTPS (a Let's Encrypt
+  certificate for the public IP; no domain needed). The Cloudflare tunnel is an optional
+  alternative, off unless a tunnel token is set; with a token set Relay skips Let's Encrypt, so it
+  is one or the other.
+- Remote OBS video: UDP 8890 (SRT) forwarded, plus UDP 5000 only for SRTLA bonding, encrypted with
+  Relay's SRT passphrase. 1935 (RTMP) is never forwarded.
+- The OBS computer never has a port opened: the CTD OBS plugin dials out to the server (the OBS
+  uplink, API §12.3).
+- No VPN advice for any of this.
 
 It is built on the two codebases as they are, not rewritten (docs/PLAN-relay-merge.md, under
 overlay/docs, has the reasoning): Relay's TypeScript server is the front door; Overlay's
@@ -39,7 +54,7 @@ at the end (section 8).
 Both trees on one branch with their history; root README, this plan, CI for both halves.
 
 ### 1. One server: Relay supervises Overlay (`relay/server/src/studio/`)
-**Status: built, in review** (branch `rp/s1-one-server`): the supervisor, the proxy (`/studio/`,
+**Status: merged (#41).** The supervisor, the proxy (`/studio/`,
 `/o/`, `/sdk/`, `/media/`), Overlay's `SKP_BASE_PATH`, the root `Dockerfile`. How it runs, its
 settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
 - Relay Pro starts Overlay as a child process (`node overlay/src/main.js`) on loopback, with its
@@ -59,7 +74,7 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
 - Roles: Relay admin → Overlay admin (the one who set Relay Pro up is the owner), operator →
   operator. Overlay's own sign-in is off in managed mode, except a break-glass owner sign-in
   from the LAN. API tokens of each half keep working.
-- **Status: built, in review (branch rp/s2-one-sign-in).** Relay: `relay/server/src/studio/identity.ts`
+- **Status: merged (#43).** Relay: `relay/server/src/studio/identity.ts`
   (the `x-relaypro-identity` header, HMAC-SHA256 over user id, name, role, owner, a session hash,
   issue/expiry 30 s apart, a one-time id, the method and path; its secret in
   `$DATA_DIR/overlay-config/relay-identity.key`, 0600, named to Overlay in `SKP_RELAY_IDENTITY_FILE`),
@@ -78,12 +93,14 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   `POST /api/v1/hooks/obs/<secret>` with `{ "recording": true }` or `{ "streaming": false }`,
   a secret per profile, made and revoked in Settings.
 - The Relay app list and the Live page show one product, not two apps.
-- OBS never has a port opened: the CTD OBS plugin dials out (OBS uplink, API §12.3); the plugin side lives in the CTD OBS repo and needs its owner.
-  - **Relay side built** (branch `rp/obs-uplink`): `GET /api/v1/apps/{appId}/obs/uplink`
+- OBS never has a port opened: the CTD OBS plugin dials out (OBS uplink, API §12.3).
+  - **Relay side merged (#45)**: `GET /api/v1/apps/{appId}/obs/uplink`
     (`obs:write`, `relay/server/src/api/obs-uplink.ts`), preferred over dialling OBS for the phone's
-    OBS socket relay and Test connection; dialling stays as the fallback. API 1.21.
-- **Status (branch `rp/s3-one-connection`): built and tested; the app list / Live page wording is
-  not done.**
+    OBS socket relay and Test connection; dialling stays as the fallback. API 1.21. Limits from the
+    audit (#49): one uplink per token, four in all.
+  - **The plugin side lives in the CTD OBS repo and is pending its owner.**
+- **Status: merged (#39).** Built and tested; the app list / Live page wording ("one product, not
+  two apps") is not done.
   - Relay: `relay/server/src/studio/internal-link.ts`. At startup (main.ts, after listen) Relay
     issues or reuses the token "Relay Pro Studio (built in)" (every profile; `status:read`,
     `chat:read`, `apps:read`, `apps:write`), writes it to `$DATA_DIR/overlay-config/relay-internal.token`
@@ -114,35 +131,38 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   from 0:00 (as #32 does), the countdown ends, and the timeline's times stay as typed. Said on
   Live, undone in one tap. A setting per show, on by default for new shows; off keeps today's
   behaviour.
-- **Status: built** (branch `rp/s4-shows-find-stream`): Acts tonight on a TAKEOVER overlay's page
+- **Status: merged (#38).** Acts tonight on a TAKEOVER overlay's page
   (`overlay/src/ui/acts-tonight.js`); the nearest show (`overlay/src/shows/find-stream.js`, the
   rule in `overlay/docs/standard/09-timeline.md` §9.1), `findsStream` on POST/PATCH /shows and
   `--finds-stream`; Live's line with Undo and "Use this show" for two shows as near
   (`overlay/src/ui/found-stream.js`). Guide: `overlay/docs/GUIDE.md` §4 and §6,
-  `overlay/docs/RUNNING.md`. Waiting for review.
+  `overlay/docs/RUNNING.md`.
 
-### 5. No port forwarding
-- Remote access through an outbound tunnel the server opens itself: Cloudflare Tunnel built in
-  (`cloudflared` in the image; paste the tunnel token in Settings → Remote access, or set
-  `TUNNEL_TOKEN`). Relay Pro then uses the tunnel's address for the phone's QR code, remote
-  overlays and OBS away from home; nothing is forwarded on the router.
-- OBS on the LAN connects out to the server (it already does). **Remote OBS video goes over a
-  forwarded SRT port** (8890/udp, and 5000/udp for SRTLA), encrypted with Relay's SRT passphrase
-  (on by default; Settings → OBS setup → SRT encryption, relay/docs/SRT.md → Encryption). **RTMP
-  1935 is never forwarded.** Everything else (web UI, API, the phone, the OBS socket relay,
-  overlays) stays on the Cloudflare tunnel.
-- Without a tunnel, everything still works on the local network.
-- **Status (branch `rp/s5-no-port-forwarding`): built, in review.** `cloudflared` 2026.11.2 pinned
+### 5. Remote access (branch name: `rp/s5-no-port-forwarding`)
+- **Web traffic (web UI, API, the phone, the OBS socket relay and uplink, overlays): the router
+  forwards TCP 443 and 80 to Relay's own HTTPS**, with its Let's Encrypt certificate for the public
+  IP (no domain needed). This is regular Relay's way and stays the main one.
+- **Optional alternative: a Cloudflare tunnel** the server opens itself (`cloudflared` in the
+  image; paste the tunnel token in Settings → Remote access, or set `TUNNEL_TOKEN`), e.g. behind
+  CGNAT. Off unless a token is set. Relay Pro then uses the tunnel's address for the phone's QR
+  code and remote overlays. With a token set, `TLS_MODE=auto` skips Let's Encrypt
+  (`relay/server/src/tls/tls-manager.ts`, `tunnelSkipsAcme`), so a 443 forward kept beside the
+  tunnel serves the self-signed certificate: one or the other.
+- The OBS computer never has a port opened: the CTD OBS plugin dials out (section 3, OBS uplink).
+  **Remote OBS video goes over a forwarded SRT port** (8890/udp, and 5000/udp only for SRTLA),
+  encrypted with Relay's SRT passphrase (on by default; Settings → OBS setup → SRT encryption,
+  relay/docs/SRT.md → Encryption). **RTMP 1935 is never forwarded.**
+- On the local network everything works with nothing forwarded.
+- **Status: merged (#40); SRT encryption merged (#46).** Tunnel: `cloudflared` 2026.11.2 pinned
   and checksum-verified (image + `setup-tools`); `relay/server/src/tunnel/` supervises it (token in
   its environment, redacted logs, restart with backoff, status from its JSON log including the
   dashboard's public hostnames); a dedicated loopback listener (`TUNNEL_PORT`, 8090) whose requests
   are internet traffic for every trust decision; Settings → Remote access (token write-only,
   encrypted; `TUNNEL_TOKEN` wins; public address; status; checklist); `services.publicBaseUrl()`
   falls back to the tunnel's hostname; `TLS_MODE=auto` skips Let's Encrypt while a token is set.
-  Guide: [relay-pro/REMOTE-ACCESS.md](relay-pro/REMOTE-ACCESS.md). The tunnel carries HTTP and
-  WebSockets, not RTMP/SRT: OBS streaming from outside the LAN uses the forwarded, encrypted SRT
-  port above (branch `rp/srt-passphrase`: one SRT passphrase per install, MediaMTX
-  `srtPublishPassphrase` / `srtReadPassphrase`, in every SRT address Relay shows).
+  Guide: [relay-pro/REMOTE-ACCESS.md](relay-pro/REMOTE-ACCESS.md). SRT encryption (#46, API
+  1.22): one SRT passphrase per install, MediaMTX `srtPublishPassphrase` / `srtReadPassphrase`, in
+  every SRT address Relay shows.
 
 ### 6. Moving over from Relay and Overlay
 - `relay-pro import --relay <Relay's /data> --overlay <Overlay's /data> --overlay-config
@@ -151,7 +171,7 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
   under Relay Pro's data directory as they are, so overlays, templates, shows and their URLs and
   keys carry over. Nothing is changed in the old directories. A dry run says what it will do.
 - The TrueNAS move: a new app with the imported datasets; the old apps stopped, not deleted.
-- **Status: built, in review (branch rp/s6-import).** `relay/server/src/import.ts` (the command:
+- **Status: merged (#44); the audit's import fixes in #48.** `relay/server/src/import.ts` (the command:
   `relay-pro import` in the image, `npm run import` from `relay/`) and `relay/server/src/moveover/`.
   Databases copied with `VACUUM INTO` (opened immutable when closed cleanly: nothing is written
   beside them; one in use is refused unless `--live`); everything else copied with its mode; both
@@ -172,6 +192,38 @@ settings and ports: [relay-pro/STUDIO.md](relay-pro/STUDIO.md).
 Once sections 1–6 are in: a full review of the joints (proxy, identity header, tunnel, webhook,
 import), the hard rules of both halves, a real show on a copy of the data, and the deploy and
 rollback steps.
+- **Status: reviewed; the findings are fixed** in #48 (operations: `app.db` closed on shutdown,
+  a stopped app's `-wal` imported, private data directory, the Studio's `SKP_HOSTS` default,
+  `deploy/truenas/relay-pro.yaml`) and #49 (the Studio proxy and tunnel clients, OBS uplink limits
+  and profile routing, Overlay's admin headers on `/o/%2e%2e/`, API §12). Then this documentation
+  pass (`rp/s8-docs`): remote-access wording, changelogs, OpenAPI, settings, the root
+  `docker-compose.yml`.
+- **Still needs the owner or other repositories:**
+  - the CTD OBS plugin's uplink side (CTD OBS repo; API §12.3);
+  - the hub's AGENT-REQUESTS.md entries for API 1.20, 1.21 and 1.22, and for the §12 changes in
+    #49 (one uplink per token, four in all, profile routing);
+  - the relay-pro repository (Relay Pro moves out of `ctd-overlay`);
+  - the image name and where it is published (`deploy/truenas/relay-pro.yaml` has a placeholder
+    until then);
+  - a real TrueNAS move on a copy of the data, with a real show
+    ([relay-pro/MOVING-OVER.md](relay-pro/MOVING-OVER.md)).
+
+## Pull requests
+
+| PR | What |
+| --- | --- |
+| #37 | Section 7: design for CTD's own platform keys |
+| #38 | Section 4: shows that find their stream |
+| #39 | Section 3: one connection for CTD OBS and the phone (API 1.20: OBS webhook, internal link) |
+| #40 | Section 5: remote access (the optional Cloudflare tunnel) |
+| #41 | Section 1: one server, the Studio |
+| #42 | Sections 1, 3 and 5 wired together |
+| #43 | Section 2: one sign-in |
+| #44 | Section 6: `relay-pro import` |
+| #45 | OBS uplink, Relay side (API 1.21) |
+| #46 | SRT encryption (API 1.22) |
+| #48 | Audit fixes: operations |
+| #49 | Audit fixes: Studio proxy, tunnel clients, OBS uplink, Overlay headers |
 
 ## How the work runs
 - One branch per section off `relay-pro`, named `rp/s<n>-<what>` (git refuses `relay-pro/…` beside the `relay-pro` branch), one pull request each, into `relay-pro` (not `main`).

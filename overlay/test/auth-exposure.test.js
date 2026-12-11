@@ -31,7 +31,7 @@ async function behindProxy(t) {
 test('public mode: the owner is made from this machine or its network only, never by a stranger with the code', async (t) => {
   const { platform, via } = await behindProxy(t);
   const code = platform.auth.setupCode;
-  const stranger = await via('8.8.8.8')('POST', '/setup', { code, username: 'stranger', password: PASSWORD });
+  const stranger = await via('203.0.113.8')('POST', '/setup', { code, username: 'stranger', password: PASSWORD });
   assert.deepEqual([stranger.status, stranger.body.type], [403, 'https://skp.dev/errors/setup-not-local']);
   assert.match(stranger.body.detail, /skp setup/);
   assert.equal(platform.auth.setupCode, code, 'refused before the code is tried: still valid');
@@ -47,13 +47,13 @@ test('behind the proxy, the audit log, the sessions and login protection see the
   const made = await lan('POST', '/setup', { code: platform.auth.setupCode, username: 'juan', password: PASSWORD });
   assert.equal(made.status, 201);
   const cookie = made.cookies[0].split(';')[0];
-  for (let i = 0; i < 10; i++) assert.equal((await via('9.9.9.9')('POST', '/auth/login', { username: `nobody${i}`, password: 'wrong password!' })).status, 401);
-  assert.equal((await via('9.9.9.9')('POST', '/auth/login', { username: 'juan', password: PASSWORD })).status, 429, 'that client waits');
-  assert.equal((await via('8.8.4.4')('POST', '/auth/login', { username: 'juan', password: PASSWORD })).status, 200, 'not everyone behind the proxy');
-  assert.deepEqual([...new Set(platform.audit.list({ action: 'login.failure', limit: 20 }).items.map((e) => e.ip))], ['9.9.9.9']);
+  for (let i = 0; i < 10; i++) assert.equal((await via('203.0.113.9')('POST', '/auth/login', { username: `nobody${i}`, password: 'wrong password!' })).status, 401);
+  assert.equal((await via('203.0.113.9')('POST', '/auth/login', { username: 'juan', password: PASSWORD })).status, 429, 'that client waits');
+  assert.equal((await via('198.51.100.4')('POST', '/auth/login', { username: 'juan', password: PASSWORD })).status, 200, 'not everyone behind the proxy');
+  assert.deepEqual([...new Set(platform.audit.list({ action: 'login.failure', limit: 20 }).items.map((e) => e.ip))], ['203.0.113.9']);
   assert.equal(platform.audit.list({ action: 'setup' }).items[0].ip, '192.168.1.5');
   const mine = (await lan('GET', '/auth/sessions', undefined, { cookie })).body.items;
-  assert.deepEqual(mine.map((s) => s.ip), ['8.8.4.4', '192.168.1.5']);
+  assert.deepEqual(mine.map((s) => s.ip), ['198.51.100.4', '192.168.1.5']);
 });
 
 test('the command line works beside a proxy this platform trusts, and never through it', async (t) => {

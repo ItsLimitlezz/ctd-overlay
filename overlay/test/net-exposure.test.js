@@ -43,6 +43,7 @@ test('private addresses: 192.0.0.0/24 and 192.0.2.0/24 only, and IPv4-mapped IPv
   for (const ip of ['192.0.0.8', '192.0.2.1', '192.168.1.1', '::ffff:192.0.2.5', '::ffff:7f00:1', '::ffff:c0a8:101', '0:0:0:0:0:ffff:a9fe:a9fe', '::FFFF:127.0.0.1', '0:0:0:0:0:0:0:1', '::7f00:1', 'FD00::2']) {
     assert.equal(isPrivateAddress(ip), true, ip);
   }
+  // Routable public addresses on purpose (8.8.8.8, its IPv4-mapped form, 2606:4700::1111), not RFC 5737: public-IP classification.
   for (const ip of ['192.0.78.9', '192.0.32.8', '192.0.64.1', '192.0.255.1', '8.8.8.8', '::ffff:808:808', '2606:4700::1111', 'unknown']) {
     assert.equal(isPrivateAddress(ip), false, ip);
   }
@@ -58,6 +59,7 @@ test('LAN clients: RFC 1918, loopback, link-local, CGNAT and ULA only; downloads
     assert.equal(isLanClient(ip), true, ip);
   }
   for (const ip of NOT_LAN) assert.equal(isLanClient(ip), false, ip);
+  // A routable public address on purpose (RFC 5737 ones are in NOT_LAN above).
   for (const ip of ['172.32.0.1', '100.128.0.1', '8.8.8.8']) assert.equal(isLanClient(ip), false, ip);
   // The outbound block is unchanged: these are still never downloaded from.
   for (const ip of ['0.0.0.0', '192.0.2.1', '198.18.0.1', '240.0.0.1', '64:ff9b::a00:1', '224.0.0.1']) assert.equal(isPrivateAddress(ip), true, ip);
@@ -106,15 +108,15 @@ test('behind a trusted proxy: X-Forwarded-For with ports, an entry that isn\'t a
   // Forwarding without naming the client: unknown, never the proxy's own address.
   assert.deepEqual(clientOf(req('10.0.0.2', { 'x-forwarded-proto': 'https' }), trusted), { ip: 'unknown', https: true, proxied: true, unnamed: true });
   assert.deepEqual(clientOf(req('10.0.0.2', { 'x-forwarded-for': ' , ', 'x-forwarded-proto': 'https' }), trusted), { ip: 'unknown', https: true, proxied: true, unnamed: true });
-  assert.deepEqual(clientOf(req('10.0.0.2', { 'x-real-ip': '8.8.8.8' }), trusted), { ip: 'unknown', https: false, proxied: true, unnamed: true });
+  assert.deepEqual(clientOf(req('10.0.0.2', { 'x-real-ip': '203.0.113.8' }), trusted), { ip: 'unknown', https: false, proxied: true, unnamed: true });
 });
 
 test('SKP_TRUST_PROXY is written the way the peer\'s address is, so any spelling of it matches', (t) => {
   const { env } = dirsEnv(t, { SKP_TRUST_PROXY: '::ffff:172.17.0.1, FD00:0::2, 0:0:0:0:0:0:0:1, 172.17.0.1' });
   const { trustProxy } = loadConfig({ argv: [], env });
   assert.deepEqual(trustProxy, ['172.17.0.1', 'fd00::2', '::1']);
-  const req = (peer) => ({ socket: { remoteAddress: peer }, headers: { 'x-forwarded-for': '8.8.8.8' } });
-  for (const peer of ['::ffff:172.17.0.1', '172.17.0.1', 'fd00::2', '::1']) assert.equal(clientOf(req(peer), trustProxy).ip, '8.8.8.8', peer);
+  const req = (peer) => ({ socket: { remoteAddress: peer }, headers: { 'x-forwarded-for': '203.0.113.8' } });
+  for (const peer of ['::ffff:172.17.0.1', '172.17.0.1', 'fd00::2', '::1']) assert.equal(clientOf(req(peer), trustProxy).ip, '203.0.113.8', peer);
 });
 
 test('lan mode: a public client stays outside, whatever range or port form it comes as', async (t) => {
