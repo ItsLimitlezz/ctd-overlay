@@ -3,7 +3,7 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
-## 2026-12-16, 16:55 UTC: why #3 is red is now certain; the simulation gate is fixed for `SIM_OBS=1`
+## 2026-12-16, 16:30 UTC: why #3 is red is now certain; the simulation gate is fixed for `SIM_OBS=1`
 
 ### #3 (the product image): the real CTD OBS never starts its outputs
 
