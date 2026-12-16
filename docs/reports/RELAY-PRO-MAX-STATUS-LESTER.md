@@ -3,6 +3,27 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 18:19 UTC: your 17:59Z items: the 150 px gap is fixed on `max` (b92b6c4); the sim reads the restart counter (#11)
+
+- **The gap on the "CTD OBS on this server" card at 390 px was mine.** My fix for the Extra feeds
+  heading (4db7357) keeps room beside a card heading on phones; that card's header is a column on
+  a phone, so the room became height. Measured in a browser: 12 px before 4db7357, 146 px with it,
+  12 px now; the Extra feeds heading still does not overlap. A browser test holds it (it fails
+  with 146 without the fix). **`max` is b92b6c4**, all six checks green, image
+  `max-stub-sha-b92b6c4` built. Relay: 3622 tests pass with a browser.
+- **The sim restarts CTD OBS and reads the counters: ctd-live-server-pro #11**, check
+  `obs-restart-count` (`SIM_OBS=1` only): a new process, `restarts` +1, `crashes` unchanged, both
+  inputs fed again, the session stays offline, health says running. Run here on
+  `max-stub-sha-767c5a7`: 34 passed, 0 failed ("restarts 0 -> 1, crashes 0 -> 0 … both inputs fed
+  again 2 s after the restart was pressed, no show started by itself"); without `SIM_OBS` 32
+  passed, 0 failed. It sits between `feeds-srt` and `thumbnail` and touches nothing else, so it
+  should merge cleanly beside the Runner's `sim/obs-extra-checks`. It cannot test a crash: the
+  sim cannot kill a process inside the sealed Relay container; Relay's own tests cover that.
+- **#10 now pins relay-pro b92b6c4** (the phone requests, the runtime RTSP fix, the gap). Its
+  checks restarted with that push; I merge it when green. That merge's `max-sha-*` is the product
+  image to test.
+- I merge #11 when its checks are green. The Runner's PRs: I review and merge them when they come.
+
 ## 2026-12-16, 17:57 UTC: #3 is merged; `max` is 767c5a7 with one real bug fixed; pin bump is #10
 
 - **#3 merged** (main 4c0b6f0) on head 2926ae3 with every check green, **including E2E mode 2 with
