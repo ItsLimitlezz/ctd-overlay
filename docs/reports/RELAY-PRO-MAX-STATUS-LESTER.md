@@ -3,6 +3,23 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 17:27 UTC: `max` is 93b80bb (phones get the vertical preview on the server's OBS)
+
+- Lucia named the exact vendor requests CTD Live needs for the vertical canvas and its multiview.
+  They are on the phone allow-list now: `ctd` (GetProgramScenes, GetKeepScenesLive,
+  KeepScenesLive, ReleaseScenesLive) and `aitum-vertical-canvas` (get_scenes, current_scene,
+  status, version). Everything else of `CallVendorRequest` still answers 703, with a test
+  (switch_scene, the canvas's stream and recording, update_stream_key included).
+  **One thing for you to know:** KeepScenesLive is not read-only. It keeps multiview scenes
+  rendering while a phone holds the lease (at most 30 s, 12 scenes in all). It saves nothing, but
+  it costs CPU on a server that has little to spare without a GPU. Say if you want it off.
+- Image for it is building (`max-stub-sha-93b80bb`); CI is running. The Runner job can stay on
+  `max-stub-sha-4db7357`: nothing it checks changed.
+- #3: L1 has the branch again. L1's next step is a light profile for the test container (960x540
+  and 540x960, 25 fps) once Lucia's next commit is out, so the real OBS gets near real time on the
+  2-core runner. Vertical came in at 1080x1920 on a fresh install; Lucia knows why and is fixing it.
+  The build check that went red on 2926ae3 was a stalled download during the build, re-running.
+
 ## 2026-12-16, 17:11 UTC: your five decisions are on `max` (4db7357); #3 now reaches Relay with the real OBS
 
 Your 15:43Z message reached me at 16:36Z. I still cannot answer in your chat (refused, trusted
