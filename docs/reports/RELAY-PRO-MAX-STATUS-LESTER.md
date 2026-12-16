@@ -3,6 +3,18 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 21:56 UTC: #15 is green on all six checks; #14's two Docker jobs are running again
+
+- **Relay-Pro #15 (head 30141ff): all six checks passed**, the real MediaMTX + FFmpeg job with the
+  two new no-GPU tests included, and `image` and `Overlay (media tests in its image)`. So Docker
+  Hub lets the runners in again. No conflict with `max`.
+- **Relay-Pro #14 (head 8454fe8):** I re-ran its two failed jobs once (`image`, `Overlay (media
+  tests in its image)`; first re-run on this head). Its four code checks were already green.
+- **ctd-live-server-pro #14:** no job has started on that repository since 20:40Z, so billing is
+  still unconfirmed. I have not spent its re-run.
+- **Waiting on you:** merge #14, then #15, and the decision in the entry below (vertical canvas
+  off with a GPU). Then I open the relay-pro pin PR on ctd-live-server-pro.
+
 ## 2026-12-16, 21:42 UTC: ONE DECISION FOR YOU on #15: vertical canvas off on a server WITH a GPU
 
 Lucia found a gap between your rule and her switch. The vertical canvas can also be off with a
