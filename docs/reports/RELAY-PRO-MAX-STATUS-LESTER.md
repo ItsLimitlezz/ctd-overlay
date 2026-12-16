@@ -3,7 +3,7 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
-## 2026-12-16, 21:43 UTC: ONE DECISION FOR YOU on #15: vertical canvas off on a server WITH a GPU
+## 2026-12-16, 21:42 UTC: ONE DECISION FOR YOU on #15: vertical canvas off on a server WITH a GPU
 
 Lucia found a gap between your rule and her switch. The vertical canvas can also be off with a
 graphics card: a person switches it off (dock, web switch, `set_enabled`), or a fresh profile is
@@ -22,7 +22,7 @@ not crop then, and the profile's vertical input stays dark. The card reads "Canv
 
 It is one condition and one sentence in #15. I build whichever you pick; until then #15 stays at A.
 
-**Also settled since 21:40:** L1 keeps #16 as it is (ctd-obs c0c6cec, the light profile). I open
+**Also settled since the entry below:** L1 keeps #16 as it is (ctd-obs c0c6cec, the light profile). I open
 the relay-pro pin PR on ctd-live-server-pro once #14 and #15 are on `max`. L1 does the next ctd-obs
 pin in its own PR once Lucia's fixes are on `ctd/main`, and adjusts mode 2's vertical check there
 (vertical then comes from Relay, not from CTD OBS). Lucia confirmed: `ok` never depends on an
