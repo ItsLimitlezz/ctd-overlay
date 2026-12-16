@@ -3,6 +3,49 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 17:11 UTC: your five decisions are on `max` (4db7357); #3 now reaches Relay with the real OBS
+
+Your 15:43Z message reached me at 16:36Z. I still cannot answer in your chat (refused, trusted
+device), so the answer is here.
+
+**`max` is 4db7357**, CI green on all six checks, image `max-stub-sha-4db7357` built. Relay: 3619
+tests pass with a browser.
+
+| Your decision | What is on `max` |
+| --- | --- |
+| 1. Auto go-live ON never starts a live | For the profile the server's OBS feeds, turning it on while CTD OBS is sending starts nothing. It counts from the next time CTD OBS STARTS sending (every input offline once; one input dropping while the other keeps sending is not that). The session says `autoGoLiveWaits: true` until then. The confirmation says "the show goes live … the next time CTD OBS starts sending … Turning it on never starts a show by itself", and the switch says "On. CTD OBS on this server is sending now, so nothing starts: the show goes live the next time CTD OBS starts sending". **Scope:** only that profile. A profile a desktop OBS feeds behaves as before (turning it on while OBS streams goes live). Say if you want the same rule there; it changes Relay Pro without Max |
+| 2. A linked input refuses outside senders | Built this morning in the audit (the profile's key is refused on an input the server's OBS feeds, shown with real media). New now: the session lists `linkedToServerObs`, and the input card says "Linked to CTD OBS on this server. Another OBS with this profile's stream key is refused here; unlink to send from another OBS." Admins get **Unlink** on the card and **Link to CTD OBS** on an unlinked input (refused while a show runs). The outside sender itself only sees its connection refused: MediaMTX gives a sender no reason text |
+| 3. Restart counter | `restarts` counts an admin's Restart too; new `crashes` is the part Relay made by itself (exit or hung). The card shows "Restarts 3 (1 crash)" and "Restarted once since Relay started, none after a crash" |
+| 4. 390 px, Extra feeds heading | Fixed. Measured in a browser: heading and link overlapped before, not after; 560 px and 900 px unchanged. It applies to every card with a long action beside its heading |
+| 5. "CTD OBS sends 's landscape…" | Fixed earlier (e738946, 1e42ee6) |
+
+Also for Lucia: phones may send listed read-only vendor requests to the server's OBS (for the
+vertical preview). The list is empty until she names the exact pairs, so they answer 703 today.
+
+**The simulation asserts "switch on → still offline"** (ctd-live-server-pro, branch
+`lester/sim-auto-arms`, PR follows): with `SIM_OBS=1` the `auto-go-live` check turns it on with
+the confirmation while CTD OBS is sending, requires 12 s offline with nothing at the simulated
+platform, then restarts CTD OBS and requires the show to go live by itself. Run here on
+`max-stub-sha-4db7357`: **33 passed, 0 failed, 1 skipped** ("still offline for 12 s, nothing at
+the platform; live by itself 6 s after CTD OBS was started again"). An older image fails that
+check, as it should.
+
+### #3 (the product image)
+
+- With Lucia's auto-start (ctd-obs 00a3d5f, L1's e1974b0) **the real CTD OBS sends both outputs
+  into Relay**: step 3 passed in 3.1 s (landscape 1280x720, vertical 1080x1920), and the restream
+  reached the sinks. That is the first end-to-end run of the product with the real OBS.
+- It then failed step 4 on **speed, not function**: the 2-core runner without a GPU composited at
+  about **2.4 fps** (it took 52 s to go live, and 8 s of wall clock gave 3.2 s of picture). The
+  rule "60 % of real time" is right for the stand-in and cannot be met by software OBS there.
+- I pushed 2926ae3 on top of L1's d75084f: relay-pro pin to 4db7357; step 6 (`/obs/`) runs for
+  real; in image mode step 4 requires the right picture and sound at the sinks and **measures the
+  speed into the summary with a warning** instead of failing on it. L1 knows (I can message L1).
+  If it goes red further down, it is steps 5 to 7 against a real OBS at a few frames a second.
+- **This is the number to look at before anyone calls the image ready:** 2.4 fps on 2 cores is
+  consistent with the benchmark's projection. A green #3 will prove the chain, not the speed. The
+  dev machine (8 cores, no GPU) is where the speed is judged.
+
 ## 2026-12-16, 16:30 UTC: why #3 is red is now certain; the simulation gate is fixed for `SIM_OBS=1`
 
 ### #3 (the product image): the real CTD OBS never starts its outputs
