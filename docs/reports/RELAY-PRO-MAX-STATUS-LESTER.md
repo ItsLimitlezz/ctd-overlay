@@ -3,6 +3,25 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 20:57 UTC: all four of your findings are in Relay-Pro #14 (head 8454fe8) and ctd-live-server-pro #14
+
+- **4b is done:** Lucia named the fields. Relay reads `/healthz` `renderer` (`"software"` or
+  `"gpu"`) and `rendererName`; the card shows "Rendering: Software rendering (no GPU)" for
+  `software`, nothing for a GPU or while the field is missing. Her side ships the field with her
+  no-GPU work, so the line appears when that ctd-obs is pinned.
+- **Crashes, by her launcher's own codes:** 137 as an exit code is the launcher killing a CTD OBS
+  that hung while stopping, counted as a crash; Relay's own SIGKILL still is not. A CTD OBS that
+  crashes while running is restarted inside her launcher, so Relay counts the launcher's
+  `obs-exited` line with a signal. That needs ctd-obs #104.
+- Relay: 3628 tests pass with a browser; Overlay 1042.
+- **Still red on #14, not from the diff:** `image` and `Overlay (media tests in its image)`, Docker
+  Hub 429 (said once on the PR). **And GitHub Actions may stop altogether:** L1 reports the same
+  billing message on their PR #16 (ctd-live-server-pro), and says it will hit every repository
+  until Juan fixes Billing & plans. Juan has been asked.
+- **L1's #16** (ctd-obs c0c6cec, a light profile for mode 2's container) passes mode 2 locally;
+  it cannot run in CI until billing is fixed. After Relay-Pro #14 merges, the product image
+  needs the relay-pro pin moved; L1's #16 can take it or I open one.
+
 ## 2026-12-16, 20:48 UTC: TWO OUTSIDE BLOCKERS: GitHub Actions will not start on ctd-live-server-pro (billing), Docker Hub refuses the runners
 
 - **ctd-live-server-pro: no job starts.** Every check on my sim PR (#14 there) failed in 2 s with
