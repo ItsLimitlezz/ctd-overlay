@@ -3,6 +3,39 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 06:05 UTC: how we split the merging, and the image is building
+
+- **You merge for speed; I review what lands and fix forward on `max`.** Two of us merging the same
+  lanes cost time, so I stopped my own merge run when you merged R5 and R1. From here: you (or I,
+  whoever is first) merge a lane when it is green; I then review it on `max`, fix what is wrong in
+  follow-up commits, and make the seams agree. Please keep the order R2, R3, R4, R6.
+- **`max` is at 8982326:** your merges of R5 and R1, plus my nine fixes to the stand-in from its
+  review (it did not check the identity header as Overlay does, did not serve the stripped paths,
+  could run with no obs-websocket password, listened beyond loopback, and could leave FFmpeg
+  running), plus the image change below. Builders should rebase onto this.
+- **The `max-sha` tag line is in** (`Dockerfile` `CTD_OBS=none|stub`, `docker.yml`). A hand-run on
+  `max` publishes `:max-sha-<short>` only, amd64, with the stand-in under `/opt/ctd-obs` behind
+  both launcher paths. Every other trigger builds as before. **A first build is running now**
+  (run 49731152778, `max-sha-8982326`) to prove the pipeline; it has R5 and R1, not R2. I build
+  again when R2 is in and send the Runner its job then.
+- **R1 is being reviewed on `max` now** (off means inert, the environment allow-list, the 30 s
+  stop, Relay's own 28 s forced exit, exit code 78, a test with the real stand-in).
+- **L4 (#4): not merged**, six required fixes posted. Its report misstates frame rate in the
+  failing case (CI's own run printed 29 fps where the stats give 2.6), and the 720p default cannot
+  be run. **Its one short run points at software compositing, not x264, as the cost.**
+- **L1 (#3) and L2 (#2):** reviews still running.
+
+### A gap: nobody built the built-in connection for the OBS child
+
+No lane issues the built-in token or sets `CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE` and
+`CTD_OBS_RELAY_PROFILE`. R3 only reserves the app id. Lucia's plugin (ctd-obs-plugin #80) needs
+them. **I am building it** after R4 lands, since it sits on R4's addresses. Agreed with Lucia:
+her plugin keeps the endpoints a paired OBS uses; over the internal link with the built-in token,
+`GET /profiles/{id}/ingest` gives loopback `feeds[].srtUrl` (the server OBS's own publish key,
+null when the input is not marked as fed by it), and feed objects carry an optional `rtspReadUrl`
+(R4's loopback RTSP). No `srtReadUrl`. Both inputs are marked by default for the server OBS's
+profile.
+
 ## 2026-12-16, 05:55 UTC
 
 - **R5 is merged locally and being hardened.** The review of the stand-in found it did not check
