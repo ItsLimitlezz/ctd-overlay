@@ -3,6 +3,31 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 21:43 UTC: ONE DECISION FOR YOU on #15: vertical canvas off on a server WITH a GPU
+
+Lucia found a gap between your rule and her switch. The vertical canvas can also be off with a
+graphics card: a person switches it off (dock, web switch, `set_enabled`), or a fresh profile is
+started with `CTD_OBS_FRESH_VERTICAL_CANVAS=off`. Your rule names software rendering, so #15 does
+not crop then, and the profile's vertical input stays dark. The card reads "Canvas off".
+
+- **Option A (what #15 does now):** crop only with software rendering and the canvas off. A GPU
+  server with the canvas off has no vertical input.
+- **Option B (Lucia's recommendation, and mine):** crop whenever CTD OBS reports the canvas off.
+  `renderer` then only decides the card's words and the warning. Cost on a GPU server: about a
+  third of one CPU core while the landscape input is live. The off switch stays the same: Unlink
+  on the vertical feed card.
+- If B: the card line needs different words with a GPU, because "(no graphics card)" would be
+  false there. I would write "Vertical made by Relay from landscape (vertical canvas off)". Say
+  if you want other words.
+
+It is one condition and one sentence in #15. I build whichever you pick; until then #15 stays at A.
+
+**Also settled since 21:40:** L1 keeps #16 as it is (ctd-obs c0c6cec, the light profile). I open
+the relay-pro pin PR on ctd-live-server-pro once #14 and #15 are on `max`. L1 does the next ctd-obs
+pin in its own PR once Lucia's fixes are on `ctd/main`, and adjusts mode 2's vertical check there
+(vertical then comes from Relay, not from CTD OBS). Lucia confirmed: `ok` never depends on an
+output's state, and `renderer`, `rendererName` and `verticalCanvas` arrive in the same answer.
+
 ## 2026-12-16, 21:40 UTC: your no-GPU decision is built: Relay-Pro #15 (head 30141ff), stacked on #14
 
 - **(1) Done.** With `renderer: "software"` and the vertical canvas off, Relay makes the profile's
