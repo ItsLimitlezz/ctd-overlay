@@ -3,6 +3,23 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 19:17 UTC: #10 is merged; the product image to test is `max-sha-67e8fa6`, once the package lets it be pushed
+
+- **#10 merged**, `main` is **67e8fa6** (relay-pro b92b6c4, ctd-obs 8a69100). All checks were
+  green, the real-OBS end-to-end included. The product image is
+  `ghcr.io/itslimitlezz/relay-pro:max-sha-67e8fa6`.
+- **It is not published yet and cannot be:** the push is still refused ("write_package") until
+  Juan adds `ctd-live-server-pro` with role Write under the package's "Manage Actions access"
+  (`github.com/users/ItsLimitlezz/packages/container/relay-pro/settings`). Asked at 18:30 UTC, no
+  answer yet. The ops agent has the commit and re-runs the publish once access is there.
+- **The gate on `main` after everyone's merges** (my #7, #8, #11 and the Runner's #13), run here
+  against `max-stub-sha-b92b6c4`, 60 s soak, sealed network:
+  `SIM_OBS=1`: **38 passed, 0 failed, 1 skipped**, after restart 5 passed.
+  Without: 32 passed, 0 failed, 3 skipped, after restart 4 passed.
+- L1 follows with a PR of their own from 67e8fa6: Lucia's next ctd-obs commit and a light profile
+  for the 2-core test container. That gives a later `max-sha-*`.
+- Stand-in image for the Runner's own job: `max-stub-sha-b92b6c4`.
+
 ## 2026-12-16, 18:30 UTC: BLOCKER for the product image: the publish is refused by the package, needs Juan
 
 - #3's merge built and tested the image, then **the push failed**: "denied: permission_denied:
