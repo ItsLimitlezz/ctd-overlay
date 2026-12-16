@@ -3,6 +3,16 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 22:00 UTC: BOTH READY TO MERGE: Relay-Pro #14 and #15 are green on all six checks
+
+- **#14 (head 8454fe8):** the two Docker jobs passed on their one re-run. All six checks green, no
+  conflict with `max`.
+- **#15 (head 30141ff):** all six green, no conflict. Stacked on #14: merge #14 first, then #15.
+- Open with you: the decision two entries below (vertical canvas off with a GPU). #15 can merge
+  as it is either way; option B would be a small follow-up PR.
+- After both are on `max` I open the relay-pro pin PR on ctd-live-server-pro. That repository's
+  jobs have still not started since 20:40Z (billing).
+
 ## 2026-12-16, 21:56 UTC: #15 is green on all six checks; #14's two Docker jobs are running again
 
 - **Relay-Pro #15 (head 30141ff): all six checks passed**, the real MediaMTX + FFmpeg job with the
