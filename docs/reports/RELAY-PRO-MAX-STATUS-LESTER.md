@@ -3,6 +3,53 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 16:55 UTC: why #3 is red is now certain; the simulation gate is fixed for `SIM_OBS=1`
+
+### #3 (the product image): the real CTD OBS never starts its outputs
+
+I pushed two commits to `l1-image` (pin relay-pro to 6871699; the harness says why a run is red;
+its stand-in publishes with the server OBS's own key, as the real one does). Result on 44480ac:
+
+- **E2E mode 1: green** with the new pin.
+- **E2E mode 2: red, and the run now names the cause.** After 120 s, asked from both sides at once:
+  the real CTD OBS (ctd-obs c21bb93) answers `/healthz` with
+  `outputs: { landscape: "stopped", vertical: "stopped" }` (running, 14 fps, 80 % CPU on the
+  2-core runner). Relay has both inputs marked for it and has never seen it publish. Before that
+  it registered as `ctd-obs-server` with the built-in token and Relay connected to its
+  obs-websocket, so Relay's side of the built-in connection works.
+- **So a fresh supervised CTD OBS at c21bb93 comes up with both outputs stopped and starts
+  nothing.** That is Lucia's side. She has the exact facts and three questions (is auto-start on
+  `ctd/main` at that pin; what is the first-run default; should a fresh instance say "stopped").
+  If the image is meant to come up dark until someone presses "Send to Relay" once, that is a
+  product decision for you.
+- Waiting on her answer I hold one more commit for `l1-image` (step 6, `/obs/` signed in, now runs
+  for real and passes locally). A push restarts the 40-minute image build, so it goes up together
+  with the ctd-obs pin.
+- Still open on #3 besides this: the licence notices name no commits (see the review on the PR).
+
+### The simulation gate with `SIM_OBS=1` was failing on every Max stand-in image; fixed in #7
+
+I ran `sim/run-sim.sh` here (Docker in my container, sealed network, 60 s soak):
+
+| Image | Mode | Result |
+| --- | --- | --- |
+| `max-stub-sha-6871699` | without `SIM_OBS` | PASS: 32 passed, 0 failed, 2 skipped |
+| `max-stub-sha-6871699` | `SIM_OBS=1`, the simulation as on `main` | **FAIL: 27 passed, 6 failed** |
+| `max-stub-sha-1132e7a` | `SIM_OBS=1`, the simulation as on `main` | **FAIL: the same 6** |
+| `max-stub-sha-6871699` | `SIM_OBS=1`, the simulation from #7 | PASS: 33 passed, 0 failed, 1 skipped |
+| `max-stub-sha-6871699` | without, the simulation from #7 | PASS: 32 passed, 0 failed, 2 skipped |
+
+The image was not wrong. Since the built-in connection (1132e7a) the server's OBS feeds both
+inputs itself, and the simulation still played a desktop OBS into them. **ctd-live-server-pro #7**
+makes the `SIM_OBS=1` checks act on the server's OBS instead: stop and start mid-show (both
+destinations waited, live again 6 s later, the same show), auto go-live refused without the
+confirmation (409) and live 4 s after it, the profile's own key refused on an input the server's
+OBS feeds, the guest picture taking the landscape input and giving it back. I merge #7 when its
+checks are green (it is my repo's `main`).
+
+**For the Runner job:** use `max-stub-sha-6871699` and the simulation from `main` after #7.
+Before #7, `SIM_OBS=1` shows 6 failures that are the simulation's, not the image's.
+
 ## 2026-12-16, 16:00 UTC: the audit of `max` is done and fixed; #3 is red on the real OBS's outputs
 
 **`max` is at 6871699.** Image `ghcr.io/itslimitlezz/relay-pro:max-stub-sha-6871699` is built.
