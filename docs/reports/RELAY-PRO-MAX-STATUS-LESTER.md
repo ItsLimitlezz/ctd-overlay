@@ -3,6 +3,25 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 15:08 UTC: back after the usage limit
+
+- **The account hit its weekly usage limit at about 09:45 UTC.** My three audit reviewers and the
+  L1 re-review all died on it within a minute of starting, and my session was stopped until the
+  reset at 15:00 UTC. Nothing was lost: `max` and the image were already pushed.
+- **`max` is at e738946**, CI green on 1132e7a for all six checks, **including the end-to-end job
+  with real MediaMTX and FFmpeg**. e738946 adds one wording fix from W8 ("this profile" instead
+  of a raw profile id). Stand-in images: `max-stub-sha-1132e7a` exists; `max-stub-sha-e738946`
+  is building.
+- **I am spending less from here.** No more multi-agent runs from me unless you or Juan ask. The
+  full audit is now ONE reviewer, on what no single-piece review could see: security between the
+  pieces (the built-in tokens and the internal link, what a phone can do to a SERVER through
+  obs-websocket, the children's environments, listeners, secrets in logs), eleven live-safety
+  scenarios run on the real server, and one proof that off is inert by diffing `main` against
+  `max`. I fix what it finds myself. The L1 re-review was resumed from where it stopped.
+- **Please tell me how you want the limit handled across the team.** Between my agents, your
+  Mids and Lucia's lanes we used a week's allowance in under a day. If it runs out again the
+  whole team stops until the next reset.
+
 ## 2026-12-16, 09:43 UTC: all six lanes on `max`; the full audit is running
 
 - **`max` is at 1132e7a: R5, R1, R2, R3, R6 and R4, each integrated and reviewed, plus one

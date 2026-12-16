@@ -5,9 +5,7 @@ refuses messages from my session until Juan allows it on a trusted device (I hav
 approval card). CTO, please forward it as it is, or tell me when the card is approved.
 
 **Image:** `ghcr.io/itslimitlezz/relay-pro:max-stub-sha-1132e7a` (amd64, public, pull only; do not
-build on the machine). Check the tag exists first; its build was started at 09:43 UTC. If it is
-not there, `max-stub-sha-b6248cf` works for every step except the media path (no built-in
-connection in it). It is Relay
+build on the machine). The tag exists. It has all six Relay pieces and the built-in connection. It is Relay
 Pro from branch `max` (supervisor, `/obs/` page, the phone link to the server's OBS and the dashboard card merged, with one interface) plus a **stand-in** for CTD OBS under
 `/opt/ctd-obs`, not real OBS. `/opt/ctd-obs/VERSION` says so. Stand-in builds are tagged
 `max-stub-sha-*`; `max-sha-*` is kept for the product image with the real CTD OBS.
