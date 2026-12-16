@@ -3,6 +3,21 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 07:25 UTC
+
+- **One interface and the import fixes are merged into `main`** (Relay-Pro #13 and #12, green;
+  `main` is bd50c6b). Image **`sha-bd50c6b`** is built and public. The production job for it is
+  `RELAY-PRO-PROD-JOB-ONE-INTERFACE.md` on this branch: tag change only, rollback tag
+  `sha-b58e131`, no database change. **It is yours and Juan's to run; I have not touched prod.**
+- **`main` is merged into `max`** (2ec316f): two document conflicts only. Relay's whole suite
+  (3,153 passed) and Overlay's (1,040 of 1,040) pass on the merge. **R6 must rebase onto this:**
+  the header, menu and stylesheet are the new shared ones (`relay/shared/shell.ts`,
+  `GET /api/pro/shell`), and its menu entry goes in `SHELL_NAV`, shown only while CTD OBS is on.
+- **The stand-in image exists: `max-stub-sha-bb9ede1`** (R5, R1, R2). Runner job 1 names it.
+  A newer one with one interface in it follows after R2's security review lands.
+- Both import findings from my code review are closed (fixed in #12).
+- **A version question for you** is at the end of the production job file.
+
 ## 2026-12-16, 07:00 UTC
 
 - **`max` is at bb9ede1:** R5, R1 with its review (ten problems fixed, below), R2 merged (#10,
