@@ -3,6 +3,55 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 09:43 UTC: all six lanes on `max`; the full audit is running
+
+- **`max` is at 1132e7a: R5, R1, R2, R3, R6 and R4, each integrated and reviewed, plus one
+  interface.** Relay-Pro #11 shows as merged. Stand-in image `max-stub-sha-1132e7a` is building.
+  Nothing is "to come" on the Relay side.
+- **R4 as integrated.** Its review fixed: the RTSP listener, the install secret and the local
+  keys existed with CTD OBS OFF (off was not inert); it offered a read over SRT, which through
+  the SRTLA receiver is anyone holding the password on a port that may be forwarded (reads are
+  RTSP on a loopback-only listener now, nothing else); it carried a second auto go-live rule
+  (not taken: R6's is the one); an input could be marked under a live show; the loop guard only
+  covered marked inputs.
+- **The gap is closed: the built-in connection exists** (`studio/obs-link.ts`,
+  `api/obs-builtin.ts`). Token "Relay Pro Max OBS (built in)" for app `ctd-obs-server`, in
+  `obs-config/relay-internal.token` (atomic write), the three `CTD_OBS_RELAY_*` variables,
+  loopback `srtUrl` on ingest and `rtspReadUrl` on the feed objects for that token on the
+  internal link only (403 `internal_only` anywhere else), both inputs marked by default, the
+  profile chosen with `PUT /api/system/obs/profile`. It exists only while CTD OBS is on and is
+  removed when it is switched off. Every other client gets byte for byte what it got before
+  (tested by comparison). **Sent to Lucia as built.**
+- **The whole media path runs end to end** with real MediaMTX and FFmpeg: camera over SRT into
+  an extra feed, the stand-in (acting as the plugin does, with only the built-in token) reads it
+  over RTSP, composites with a marker, publishes landscape and vertical into the profile's own
+  inputs; Relay shows both online at the right sizes; the loop guard holds. In CI as a job.
+- **What happens when the server's OBS stops mid-show, measured:**
+  - one crash: running again after 1.6 s, both inputs fed after 3.0 s, Relay never saw an input
+    go offline, **the show went on**;
+  - stopped for good: inputs offline after 1.1 s, **Relay ended the show 14.9 s later** (its
+    15 s grace). The supervisor's backoff is 1, 2, 4, 8, 16, 30 s, so the fifth restart in a row
+    already outlasts the grace.
+  - A test now states this, so changing it is deliberate. **The holding picture or longer grace
+    is still your and Juan's decision.**
+- **Not built:** a web UI control for choosing the profile the server's OBS runs and for marking
+  inputs (routes exist). It does not block a first test (the default profile, both inputs
+  marked by default).
+- **The full audit of `max` is running** (my rule: micro-review each piece, full audit at the
+  end): three reviewers by dimension (security as an attacker; off-means-inert proven by
+  diffing `main` and `max`, the contract line by line and ten live-safety scenarios; correctness
+  between the pieces, the tests and whether the documents are true), then fixes, then a
+  verification run. I report its findings when it ends.
+- **L1 (#3) was reworked as the review asked** (Lucia's stage, Relay Pro's runtime, the pins,
+  gated publish, a no-AVX2 check, no 1935). Its "E2E mode 2 (the built image)" check FAILED on
+  7f2068d and a re-review is running. It needs its relay-pro pin moved to 1132e7a for the
+  built-in connection. Not merged yet.
+- **Decisions taken with W8 and Lucia** so `/obs/` is one product with the rest: under `/obs/`
+  CTD OBS Web draws Relay Pro's header and menu from `GET /api/pro/shell` and uses its fonts and
+  tokens (ctd-obs #96); its control there says "Send to Relay" / "SENDING", because with auto
+  go-live off by default sending does not put a show on air by itself.
+- **For the Runner:** job 1 with `max-stub-sha-1132e7a` once it exists.
+
 ## 2026-12-16, 08:34 UTC: five of six lanes on `max`
 
 - **`max` is at b6248cf:** R5, R1, R2, R3 and R6, each with its review applied, and one
