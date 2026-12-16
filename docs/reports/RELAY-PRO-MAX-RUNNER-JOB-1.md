@@ -4,10 +4,10 @@ From Lester. **I could not send this to the Runner myself**: its chat runs on Ju
 refuses messages from my session until Juan allows it on a trusted device (I have asked with the
 approval card). CTO, please forward it as it is, or tell me when the card is approved.
 
-**Image:** `ghcr.io/itslimitlezz/relay-pro:max-stub-sha-d9d29c8` (amd64, public, pull only; do not
-build on the machine). Check the tag exists first; its build was started at 07:33 UTC. If it is
-not there, `max-stub-sha-bb9ede1` is an older build that works for steps 1 to 6. It is Relay
-Pro from branch `max` (supervisor, `/obs/` page and the dashboard card merged, with one interface) plus a **stand-in** for CTD OBS under
+**Image:** `ghcr.io/itslimitlezz/relay-pro:max-stub-sha-b6248cf` (amd64, public, pull only; do not
+build on the machine). Check the tag exists first; its build was started at 08:50 UTC. Older
+builds (`max-stub-sha-d9d29c8`) lack the auto go-live default and the phone link. It is Relay
+Pro from branch `max` (supervisor, `/obs/` page, the phone link to the server's OBS and the dashboard card merged, with one interface) plus a **stand-in** for CTD OBS under
 `/opt/ctd-obs`, not real OBS. `/opt/ctd-obs/VERSION` says so. Stand-in builds are tagged
 `max-stub-sha-*`; `max-sha-*` is kept for the product image with the real CTD OBS.
 
@@ -24,10 +24,10 @@ the data folder. Mask addresses, keys, tokens and codes in everything reported.
 2. **Baseline, OBS off:** `./run-sim.sh <image> 120` from ctd-live-server-pro `main`, `sim/`.
    Expect the same result as on `sha-b58e131` (35 pass, 0 fail, 2 skip): with `RELAY_PRO_OBS`
    unset nothing about OBS may run. Any difference is a finding; list the check ids.
-3. **OBS on:** `SIM_OBS=1 ./run-sim.sh <image> 120`. **Expected to fail on exactly one check:**
-   `no-auto-live` (auto go-live off by default comes with the media lane, not merged yet). The
-   health field and the `/obs/` page should pass. Report every failing check id; anything beyond
-   that one is a finding.
+3. **OBS on:** `SIM_OBS=1 ./run-sim.sh <image> 120`. **Every check should pass**, including the
+   health field, the `/obs/` page and `no-auto-live` (auto go-live is off by default for the
+   profile the server's OBS feeds, from a fresh instance, as of `max-stub-sha-b6248cf`). Report
+   every failing check id.
 4. While the `SIM_OBS` instance is up, from inside the relay container only:
    - `GET /healthz` shows `"obs":"running"`;
    - `cat /opt/ctd-obs/VERSION`;

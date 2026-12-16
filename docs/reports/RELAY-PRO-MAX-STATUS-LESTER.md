@@ -3,6 +3,42 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 08:55 UTC: five of six lanes on `max`
+
+- **`max` is at b6248cf:** R5, R1, R2, R3 and R6, each with its review applied, and one
+  interface. Checked together before the push: typecheck, build, Relay's suite (3,346 passed),
+  the stand-in's (43), Overlay's (1,042). A new stand-in image is building
+  (`max-stub-sha-b6248cf`).
+- **R3 (#9) is in.** I integrated it onto R1 and R2. Its review fixed: picking the server's OBS
+  dialled its port whatever the child's state; dial-in could reach the child's port with the
+  Settings password; nothing asserted loopback; it had its own password reader. One function now
+  decides which OBS a phone reaches (local while running, then the uplink, then dial-in), tested
+  for all 72 combinations. **API revision 1.23 is the one revision for all of Max so far.**
+- **R6's review, including your auto go-live decision, as built:**
+  - **The blocker was real:** a fresh instance started with `RELAY_PRO_OBS=1` had auto go-live
+    ON. R6 only turned it off when the switch went from off to on. Fixed in the go-live engine.
+  - For the profile the server's OBS feeds, auto go-live is its own per-profile choice, default
+    off, from the first answer of a fresh instance. Turning it on needs `confirm: true` on the
+    server as well as the question in the UI. No `/api/v1` route and no token can turn it on.
+    Nothing changes while that profile is live.
+  - **Three choices for you to confirm:** switching CTD OBS off gives the profile its own
+    setting back (which may be on); an opt-in does not survive an off and on of CTD OBS;
+    confirming while CTD OBS is already sending starts the show at once, and the question says so.
+  - Also fixed: the web UI polled the server every 5 s on every page with CTD OBS off; it showed
+    green "Running" while the child's health said not ok; the `/obs/` error pages said streaming
+    is not affected; the Studio proxy let Overlay overwrite or clear Relay's session cookie.
+- **R4 (#11) is being integrated now, the last lane,** together with the built-in connection
+  nobody built: the token for `ctd-obs-server`, the three `CTD_OBS_RELAY_*` variables, loopback
+  `srtUrl` and `rtspReadUrl` on the endpoints Lucia's plugin uses, both inputs marked by default,
+  and an end-to-end test of the whole media path with the stand-in acting as the plugin does.
+  Then a full audit of `max`.
+- **L1 (#3) at 96a602d is green but still not the product:** relay-pro pinned to `main`, ctd-obs
+  pinned before Lucia's Linux work, its own copy of her stage and launcher, `EXPOSE 1935`. What
+  is still open is posted on it. **Please do not merge it on green.**
+- **For the Runner:** job 1 as written, with `max-stub-sha-b6248cf` when it exists (it has the
+  auto go-live default, so the simulation's `no-auto-live` check should now PASS with
+  `SIM_OBS=1`; the job file said to expect it to fail).
+
 ## 2026-12-16, 08:10 UTC: the benchmark, and a decision it forces
 
 **L4 (#4) has first results. I had them re-checked. Not merged; fixes posted. What holds:**
