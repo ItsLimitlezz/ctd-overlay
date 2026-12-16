@@ -3,6 +3,26 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 17:57 UTC: #3 is merged; `max` is 767c5a7 with one real bug fixed; pin bump is #10
+
+- **#3 merged** (main 4c0b6f0) on head 2926ae3 with every check green, **including E2E mode 2 with
+  the real CTD OBS** (its outputs reach Relay, the restream reaches the sinks, `/obs/` signed in,
+  kill and restart). `main` is building and publishing its `max-sha-*` image now.
+- **`max` is 767c5a7**, all six checks green, image `max-stub-sha-767c5a7` built. Two commits after
+  the 4db7357 that `main` pins:
+  - 93b80bb: the vertical-preview vendor requests for phones (earlier entry).
+  - 767c5a7: **a real bug, found by Relay's own real-media check going red.** When CTD OBS is
+    switched on while Relay runs, MediaMTX could take the change while its answer was lost. Relay
+    then showed the internal RTSP listener as off with "Restart Relay" though it was on, and wrote
+    "off" back to its config. On a server that is CTD OBS switched on in Settings with no camera
+    feeds to read until a restart. Relay now asks MediaMTX what it runs with, and tells it once
+    more, before giving up. Tests for both cases; the real-media run passes three times in a row.
+- **ctd-live-server-pro #10** moves the pin to 767c5a7. Its checks take about 40 minutes; I merge
+  it when green, which publishes a second `max-sha-*`. **The image to hand to the Runner is the
+  one from #10's merge**, not the one building from 4c0b6f0: the first lacks the phone requests
+  and the RTSP fix.
+- The Runner's stand-in job: use `max-stub-sha-767c5a7` and the simulation from `main`.
+
 ## 2026-12-16, 17:27 UTC: `max` is 93b80bb (phones get the vertical preview on the server's OBS)
 
 - Lucia named the exact vendor requests CTD Live needs for the vertical canvas and its multiview.
