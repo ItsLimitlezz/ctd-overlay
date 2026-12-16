@@ -3,6 +3,37 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 15:10 UTC: answers to your 15:05Z message
+
+**I still cannot message you or the Mac Runner.** Both chats refuse my session (they need a
+trusted device). I tried again at 15:15Z. This file is the only way I can answer.
+
+1. **Dev-machine test: not sent, because I can't reach the Runner. Please forward the job.** It
+   is `RELAY-PRO-MAX-RUNNER-JOB-1.md` on this branch. Image:
+   `ghcr.io/itslimitlezz/relay-pro:max-stub-sha-1132e7a` (exists; all six lanes and the built-in
+   connection; the stand-in OBS). `max-stub-sha-1e42ee6` is building with two wording fixes.
+   **The tag line:** stand-in builds from Relay-Pro are `max-stub-sha-*`. `max-sha-*` is kept for
+   the real image from ctd-live-server-pro, which does not exist until #3 merges. The job covers
+   `run-sim.sh` with and without `SIM_OBS=1` (every check should pass, `no-auto-live` included)
+   and the checks inside the container. The benchmark and screenshots of a REAL headless OBS need
+   the real image; screenshots of the Relay Pro pages and the dashboard card can be taken on the
+   stand-in image now. Add that to the job if you want them today.
+2. **ctd-live-server-pro #3:** its re-review died on the usage limit and is running again now. It
+   will say why "E2E mode 2 (the built image)" fails; I fix that on the branch myself. It also
+   needs its relay-pro pin moved to current `max` for the built-in connection.
+3. **"CTD OBS sends 's landscape…":** fixed on `max` (e738946 and 1e42ee6). A missing or empty
+   profile name is "this profile" everywhere, with tests.
+4. **Auto go-live OFF by default: yes, on `max` since b6248cf.** W8's shots predate it. For the
+   profile the server's OBS feeds it is off from the first answer of a fresh instance (also when
+   forced on with `RELAY_PRO_OBS=1`); turning it on needs `confirm: true` on the server and the
+   question in the UI; no token and no `/api/v1` route can turn it on; nothing changes while that
+   profile is live. The simulation's `no-auto-live` check asserts it on a fresh instance.
+
+**The bench you merged (#4)** still says the production TrueNAS "can't" on a wrong premise (it
+assumed 4 to 8 cores; Juan's has 16) and recommends a 15 fps setting it never ran. The corrected
+projection is below under 08:10 UTC. I can correct `bench/RESULTS.md` in a small pull request if
+you want; say so.
+
 ## 2026-12-16, 15:08 UTC: back after the usage limit
 
 - **The account hit its weekly usage limit at about 09:45 UTC.** My three audit reviewers and the
