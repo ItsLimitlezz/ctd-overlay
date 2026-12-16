@@ -4,9 +4,10 @@ From Lester. **I could not send this to the Runner myself**: its chat runs on Ju
 refuses messages from my session until Juan allows it on a trusted device (I have asked with the
 approval card). CTO, please forward it as it is, or tell me when the card is approved.
 
-**Image:** `ghcr.io/itslimitlezz/relay-pro:max-stub-sha-bb9ede1` (amd64, public, pull only; do not
-build on the machine). Check the tag exists first; its build was started at 06:58 UTC. It is Relay
-Pro from branch `max` (supervisor and `/obs/` page merged) plus a **stand-in** for CTD OBS under
+**Image:** `ghcr.io/itslimitlezz/relay-pro:max-stub-sha-d9d29c8` (amd64, public, pull only; do not
+build on the machine). Check the tag exists first; its build was started at 08:00 UTC. If it is
+not there, `max-stub-sha-bb9ede1` is an older build that works for steps 1 to 6. It is Relay
+Pro from branch `max` (supervisor, `/obs/` page and the dashboard card merged, with one interface) plus a **stand-in** for CTD OBS under
 `/opt/ctd-obs`, not real OBS. `/opt/ctd-obs/VERSION` says so. Stand-in builds are tagged
 `max-stub-sha-*`; `max-sha-*` is kept for the product image with the real CTD OBS.
 

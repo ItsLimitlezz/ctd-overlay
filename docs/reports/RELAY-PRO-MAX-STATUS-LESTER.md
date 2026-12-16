@@ -3,6 +3,42 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 08:05 UTC
+
+- **`max` is at d9d29c8:** R5, R1, R2 and R6 merged, one interface merged in, and the reviews of
+  R5, R1 and R2 applied. Checked together before the push: typecheck, build, Relay's suite
+  (3,210 passed), the stand-in's (43), Overlay's (1,040). **Image `max-stub-sha-d9d29c8` is
+  building.** Runner job 1 should use that tag once it exists (it has the dashboard card and the
+  `/obs/` page with its fixes).
+- **R3 (#9) and R4 (#11) still do not apply** to `max`. Their builders must rebase onto d9d29c8.
+  R6 (#6) was rebased, green and W8-approved, so I merged it out of order; **its review is
+  running now**, including your auto go-live decision in full (a fresh instance forced on with
+  `RELAY_PRO_OBS=1`, restarts, a changed profile, never while live, and a server-side rule so a
+  client cannot turn it on for an OBS-fed profile by accident).
+- **R2's security review, fixed on `max`:** the proxy connected to the web port whenever CTD OBS
+  was switched on, whatever the supervisor's state, so another listener on that port got a
+  signed identity header; the child's `Set-Cookie` could overwrite or clear a person's Relay
+  session; `/obs//…` reached a different path than the one Relay signed; WebSocket upgrades had
+  no handshake timeout, took any method and a body, and outlived Relay's shutdown; a silent child
+  held requests for ever; sign-in did not return to `/obs/`. Child down is **502**
+  `obs_unavailable` now (the seam's value), off is 503 `obs_disabled`.
+- **For Lucia (sent):** the identity payload now carries `aud: "ctd-obs"` and CTD OBS Web must
+  require it; limits (30 s to begin answering, 8 MiB bodies, 2 KiB targets); `x-ctd-*` headers
+  and `Authorization` never arrive; obs-websocket must bind to loopback in supervised mode (the
+  L1 image's log shows it on every interface).
+- **ctd-live-server-pro #6** applies the review of #1 that was merged without it: the camera into
+  an Extra feed, no real platform, the moving-over page as a draft, a check script that reads
+  the parsed file with a self-test of 76 bad copies, and **a Docker host variant**
+  (`deploy/docker/compose.yaml`) for the dev machine. I merge it when its check is green.
+- **Found by that work, for you to decide or pass on:**
+  - `sim/compose.yml` stops the server after 30 s and `run-sim.sh` restarts with `-t 30`. With
+    `SIM_OBS=1` that is below the 60 s CTD OBS needs with Relay's forced exit at 58 s.
+  - The simulation and a test install are each allowed 10 GiB on a 15 GiB machine with no swap.
+    Never both at once.
+  - `docs/PLAN.md` in both repositories still says a crash in one child never stops a stream,
+    and asks for a "test-mode restream received", which Custom RTMP cannot do in test mode (it is
+    skipped). The plan needs your edit; the code and the docs now say what is true.
+
 ## 2026-12-16, 07:25 UTC
 
 - **One interface and the import fixes are merged into `main`** (Relay-Pro #13 and #12, green;
