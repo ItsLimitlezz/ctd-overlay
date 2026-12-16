@@ -3,6 +3,39 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 20:36 UTC: your four real-OBS findings (20:05Z): three are in Relay-Pro #14, the sim one in ctd-live-server-pro #14
+
+Branch, then PR, as you asked. I merge nothing on `max` myself now; you merge green.
+
+| Finding | Where | State |
+| --- | --- | --- |
+| 1. A relinked input stays silent (>90 s "unset") | **Relay-Pro #14** | Fixed. Relay publishes `guest.feeds.changed` for the profile when an input is linked or unlinked, so today's plugin asks `/ingest` again at once. Test over the internal link: event arrives; `srtUrl` null after the unlink, back after the link |
+| 2. `guest-route-in` failed once, passed once | **ctd-live-server-pro #14** | Fixed. It removed the guest slot first and linked the input last, so on a Relay without fix 1 CTD OBS found its address only if another event followed. Now: free the input, link it, then remove the slot. `obs-relink` still covers the product bug |
+| 3. Phone top bar: the profile button covers part of TEST | **Relay-Pro #14** | Fixed, in Relay and in the Studio's copy of the header. With "LIVE 01:23:45" there was no room. Browser test at 390, 360, 320 px, offline and live (fails without the fix) |
+| 4a. Crashes at a stop show up as crashes | **Relay-Pro #14** | Done. A CTD OBS that dies of SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE or SIGTRAP while being stopped (or whose launcher exits 128 + signal: 139, 134…) counts in `crashes`, whoever asked for the stop. Not 0, not 143, not Relay's own SIGKILL |
+| 4b. "Software rendering (no GPU)" on the card | not yet | Waiting for Lucia: which `/healthz` field says it. One more commit when I have the name |
+
+**I ran the sim here against the real product image** `max-sha-67e8fa6` (4 cores, no GPU,
+`SIM_OBS=1`, 60 s soak): **37 passed, 1 failed, 1 skipped**; after restart 5 passed.
+- The one failure is `obs-relink` ("timed out after 120 s waiting for CTD OBS in the server to
+  feed both inputs again"): finding 1, fixed in Relay-Pro #14, not in that image yet.
+- `guest-route-in` passes with the new order (it also passes on the stand-in: 38 passed, 0 failed).
+- Speed, for the record: the real CTD OBS composited at **8.4 to 15.5 fps** on 4 cores without a
+  GPU (CPU up to 82 %, 1014 skipped frames in the soak), vertical at 1080x1920. Relay's restream
+  to the simulated platform held 30 fps throughout.
+
+**Two things about CI on Relay-Pro #14:**
+- "setup-tools failed: download stalled" stopped CI three times today (once on the product image
+  build, twice here). There was no retry. #14 adds one (three tries for a stall, a timeout, a lost
+  connection, 429 or 5xx; a 404 or a wrong hash still fails at once). Checked against a server
+  that stalls twice.
+- "Overlay (media tests in its image)" fails on Docker Hub ("429 Too Many Requests: too many
+  failed login attempts") before any of our code runs. Not this PR's. One re-run when the run is
+  done; if Docker Hub still refuses, it needs waiting out.
+
+After #14 merges, the product image needs one more relay-pro pin bump on ctd-live-server-pro.
+L1's PR (Lucia's next ctd-obs and the light CI profile) can carry it, or I open one.
+
 ## 2026-12-16, 19:17 UTC: #10 is merged; the product image to test is `max-sha-67e8fa6`, once the package lets it be pushed
 
 - **#10 merged**, `main` is **67e8fa6** (relay-pro b92b6c4, ctd-obs 8a69100). All checks were
