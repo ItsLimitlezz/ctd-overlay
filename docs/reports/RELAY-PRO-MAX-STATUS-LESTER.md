@@ -22,8 +22,8 @@ tests pass with a browser.
 Also for Lucia: phones may send listed read-only vendor requests to the server's OBS (for the
 vertical preview). The list is empty until she names the exact pairs, so they answer 703 today.
 
-**The simulation asserts "switch on → still offline"** (ctd-live-server-pro, branch
-`lester/sim-auto-arms`, PR follows): with `SIM_OBS=1` the `auto-go-live` check turns it on with
+**The simulation asserts "switch on → still offline"** (ctd-live-server-pro #8, **merged**, `main`
+f3cb23f; without `SIM_OBS` it also passes there: 32 passed, 0 failed): with `SIM_OBS=1` the `auto-go-live` check turns it on with
 the confirmation while CTD OBS is sending, requires 12 s offline with nothing at the simulated
 platform, then restarts CTD OBS and requires the show to go live by itself. Run here on
 `max-stub-sha-4db7357`: **33 passed, 0 failed, 1 skipped** ("still offline for 12 s, nothing at
