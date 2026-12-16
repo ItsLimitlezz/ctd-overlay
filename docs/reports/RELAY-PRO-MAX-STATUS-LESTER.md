@@ -3,7 +3,7 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
-## 2026-12-16, 08:05 UTC
+## 2026-12-16, 07:34 UTC
 
 - **`max` is at d9d29c8:** R5, R1, R2 and R6 merged, one interface merged in, and the reviews of
   R5, R1 and R2 applied. Checked together before the push: typecheck, build, Relay's suite
@@ -39,7 +39,7 @@ so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
     and asks for a "test-mode restream received", which Custom RTMP cannot do in test mode (it is
     skipped). The plan needs your edit; the code and the docs now say what is true.
 
-## 2026-12-16, 07:25 UTC
+## 2026-12-16, 06:57 UTC
 
 - **One interface and the import fixes are merged into `main`** (Relay-Pro #13 and #12, green;
   `main` is bd50c6b). Image **`sha-bd50c6b`** is built and public. The production job for it is
@@ -54,7 +54,7 @@ so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 - Both import findings from my code review are closed (fixed in #12).
 - **A version question for you** is at the end of the production job file.
 
-## 2026-12-16, 07:00 UTC
+## 2026-12-16, 06:47 UTC
 
 - **`max` is at bb9ede1:** R5, R1 with its review (ten problems fixed, below), R2 merged (#10,
   green, W8 OK), a compile fix between R1 and R2, and the image tag change. **R2's security
