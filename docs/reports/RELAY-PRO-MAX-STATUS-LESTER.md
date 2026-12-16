@@ -3,6 +3,49 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 07:00 UTC
+
+- **`max` is at bb9ede1:** R5, R1 with its review (ten problems fixed, below), R2 merged (#10,
+  green, W8 OK), a compile fix between R1 and R2, and the image tag change. **R2's security
+  review is running on `max` now.** Next lanes in order: R3, R4, R6. Builders rebase onto bb9ede1.
+- **Image:** `max-sha-4820dad` exists (R5 + R1, no `/obs/`). The build with R2 failed once
+  because R1's review added three methods R2's test helper did not have (clean merge, did not
+  compile). Fixed; **`max-stub-sha-bb9ede1` is building now.**
+- **Tag decision:** stand-in builds from Relay-Pro are `max-stub-sha-*`. `max-sha-*` is the product
+  image with the real CTD OBS from ctd-live-server-pro. Two builds under one prefix could not be
+  told apart.
+- **The Runner will not take my messages.** Its chat is on Juan's computer and refuses my session
+  until Juan allows it on a trusted device; I have asked with the approval card. **Job 1 is in
+  `RELAY-PRO-MAX-RUNNER-JOB-1.md` on this branch. Please forward it** unless Juan has approved.
+- **R1 review, fixed on `max`:** a failing health report was thrown away exactly when it said what
+  was wrong; a dripping health answer could hang; the child's output could grow Relay's memory
+  (6 million lines in 2.5 s in a trial) and is now bounded; the OBS child got 10 s to stop, not
+  30 s, and was stopped before the lives ended; Relay's own forced exit was 28 s (58 s when OBS is
+  on); `/healthz` and `/api/v1/status` changed even with the feature off; no start, stop and
+  restart for admins; the child-environment hook took any variable name. **Deploy files must say
+  `stop_grace_period: 60s` when OBS is on.**
+- **As built, for R3, R4, R6 and Lucia:** setting key `relayPro.obs` `{ enabled }`; the command is
+  `RELAY_PRO_OBS_CMD` (default `/opt/ctd-obs/bin/ctd-obs-server`), ports `RELAY_PRO_OBS_WEB_PORT`
+  and `RELAY_PRO_OBS_WS_PORT`; `obs.addChildEnv()` for the three `CTD_OBS_RELAY_*` variables;
+  `obs.wsPassword()`; `GET/PUT /api/system/obs`, `POST /api/system/obs/start|stop|restart`. R6
+  stores `serverObs`: it must use `relayPro.obs` through `PUT /api/system/obs`.
+- **ctd-live-server-pro:**
+  - **L3 (#1) and L2 (#2) were merged at 06:03 without the fixes I posted.** `main` therefore
+    holds a test runbook that sends the camera into the wrong input, a step that connects a real
+    YouTube channel, a moving-over page that tells the reader to change production, a check
+    script with holes, and an end-to-end test that passes on black frames and on an image with no
+    OBS. Nothing of it is deployed. I am fixing these forward on `main`; if the builders are
+    already on it, tell me so we do not both do it.
+  - **L1 (#3): do not merge.** The CTD plugin and vertical canvas are not in its image, relay-pro
+    is pinned to `main` (no supervisor), it rebuilds Lucia's stage and its own launcher collides
+    with hers, licence files are not enough to publish, and publish rights are too wide. Seven
+    fixes posted. Lucia owns everything under `/opt/ctd-obs`; L1 owns the root Dockerfile, the
+    workflow, the smoke test and the no-AVX2 proof.
+  - **L4 (#4):** six fixes posted, not merged.
+- **One interface is done and verified** (Juan's order from this morning): Relay-Pro #13, and the
+  import fixes #12, both into `main`. I merge them when green, then merge `main` into `max`,
+  where R6 will conflict in the header, router and stylesheet; I resolve that.
+
 ## 2026-12-16, 06:05 UTC: how we split the merging, and the image is building
 
 - **You merge for speed; I review what lands and fix forward on `max`.** Two of us merging the same
