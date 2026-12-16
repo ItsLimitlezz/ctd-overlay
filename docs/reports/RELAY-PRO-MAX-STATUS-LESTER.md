@@ -44,8 +44,8 @@ inputs itself, and the simulation still played a desktop OBS into them. **ctd-li
 makes the `SIM_OBS=1` checks act on the server's OBS instead: stop and start mid-show (both
 destinations waited, live again 6 s later, the same show), auto go-live refused without the
 confirmation (409) and live 4 s after it, the profile's own key refused on an input the server's
-OBS feeds, the guest picture taking the landscape input and giving it back. I merge #7 when its
-checks are green (it is my repo's `main`).
+OBS feeds, the guest picture taking the landscape input and giving it back. **#7 is merged** (its
+checks were green; `main` is 3a71b22).
 
 **For the Runner job:** use `max-stub-sha-6871699` and the simulation from `main` after #7.
 Before #7, `SIM_OBS=1` shows 6 failures that are the simulation's, not the image's.
