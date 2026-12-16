@@ -15,6 +15,7 @@ so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 - I have asked Juan. No `max-sha-*` tag exists until then. The same push will fail for #10's merge
   too, so nothing is lost by waiting: the image to test is the one from #10's merge (b92b6c4).
 - The ops agent knows and will re-run the publish once access is there.
+- 18:47 UTC: **#11 is merged** (sim `obs-restart-count`, `main` b33e964; all checks green, real-OBS e2e included). #10 is still in CI. L1 does the next ctd-obs pin in a PR of their own after #10.
 
 ## 2026-12-16, 18:19 UTC: your 17:59Z items: the 150 px gap is fixed on `max` (b92b6c4); the sim reads the restart counter (#11)
 
