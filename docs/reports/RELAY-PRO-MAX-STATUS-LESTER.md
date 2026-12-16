@@ -3,6 +3,54 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 21:40 UTC: your no-GPU decision is built: Relay-Pro #15 (head 30141ff), stacked on #14
+
+- **(1) Done.** With `renderer: "software"` and the vertical canvas off, Relay makes the profile's
+  vertical input from the landscape one, and the card says "Vertical made by Relay from landscape
+  (no graphics card)". The Vertical output's badge reads Relay's picture (Sending, Starting,
+  Waiting, Error).
+- **(2) Done.** With the vertical canvas on and no GPU the card shows Lucia's words: "Without a
+  graphics card, both formats need a 720p camera at 24 fps and use most of this server."
+- **(3) The earlier items are unchanged in #14** (relink event, the TEST badge on phone, the crash
+  count) and ctd-live-server-pro #14 (guest-route-in). #15 is one commit on top of #14: merge #14
+  first.
+- **One thing was different from your message: Relay had no crop.** A destination's re-encode fits
+  the picture and pads it; guest routes copy. So the crop is new code
+  (`relay/server/src/media/vertical-crop.ts`): one FFmpeg, centre 9:16 column, 720x1280, x264
+  veryfast at 4000 kbit/s, the landscape's frame rate and sound. It reads the landscape's real
+  size, as Lucia asked (an existing profile keeps its own).
+- **Rules I gave it, say so if you want one changed:**
+  - It runs only while the vertical input is linked to CTD OBS on this server. Unlink on the feed
+    card is the off switch.
+  - CTD OBS's own vertical output always wins. The auth call that lets it in stops Relay's encode,
+    and the encode stays away while CTD OBS sends there or reports its canvas on. So the two never
+    fight over the input. Lucia's plugin retries with backoff for the second or two this takes.
+  - It never starts a show: auto go-live counts only feeds OBS itself sends.
+  - A guest feed can't be routed into an input Relay makes; the refusal says to unlink first.
+  - With a GPU and the canvas off, Relay does not crop (your rule names software rendering). The
+    badge reads "Canvas off".
+- **Agreed with Lucia:** `/healthz` `verticalCanvas: true|false` (absent on an older build means
+  on), `outputs.vertical: "off"` while it is off, the plugin never publishes to the vertical input
+  with the canvas off, and when turning it off it stops the output first and then reports false.
+- **Checked here:** Relay 3664 tests pass with a browser (37 skipped), typecheck clean. Real
+  MediaMTX and FFmpeg (`e2e:max`): 25 pass, with two new files: a full Relay boot with the stand-in
+  CTD OBS in a new `--no-gpu` mode (vertical 720x1280 appears by itself, Unlink stops it, Link
+  brings it back, the show does not start), and the takeover test (CTD OBS's vertical takes the
+  input, Relay's picture stays away, then returns when the canvas is off again). Browser test at
+  390 px: both lines on the card in full.
+- **Cost, measured:** one minute of the encode took 21 s of CPU time on this 4-core machine with a
+  test picture, about a third of one core. Not measured with a real camera picture.
+- **A bug I made and caught before pushing:** the status asked the crop and the crop asked the
+  status, without end, so `GET /api/system/obs` would have overflowed the stack. Fixed, with a test
+  that wires both as main.ts does and fails on the old wiring.
+- **Not done:**
+  - It has run against the stand-in only. Lucia's PRs (ctd-obs, ctd-obs-plugin,
+    ctd-vertical-canvas) are not merged and wait on CI.
+  - The sim does not check it. It needs a stub image from this branch with `CTD_OBS_STUB_NO_GPU=1`.
+  - The crop is not counted in Settings → Transcoding's CPU estimate.
+- **CI:** #15's six checks started at 21:40. #14: four code checks green, `image` and `Overlay
+  (media tests in its image)` still red on Docker Hub 429.
+
 ## 2026-12-16, 20:57 UTC: all four of your findings are in Relay-Pro #14 (head 8454fe8) and ctd-live-server-pro #14
 
 - **4b is done:** Lucia named the fields. Relay reads `/healthz` `renderer` (`"software"` or
