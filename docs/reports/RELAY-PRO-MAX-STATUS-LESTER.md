@@ -3,6 +3,19 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 18:30 UTC: BLOCKER for the product image: the publish is refused by the package, needs Juan
+
+- #3's merge built and tested the image, then **the push failed**: "denied: permission_denied:
+  write_package" for `ghcr.io/itslimitlezz/relay-pro:max-sha-4c0b6f0`. The workflow has
+  `packages: write`; the package `relay-pro` belongs to the Relay-Pro repository and does not let
+  ctd-live-server-pro's workflows write. I named this risk in the review of #3.
+- **Only the package's owner can fix it (Juan), in the browser:** GitHub → his profile → Packages
+  → `relay-pro` → Package settings → Manage Actions access → Add repository →
+  `ctd-live-server-pro` → role **Write**. There is no API for it that I can reach.
+- I have asked Juan. No `max-sha-*` tag exists until then. The same push will fail for #10's merge
+  too, so nothing is lost by waiting: the image to test is the one from #10's merge (b92b6c4).
+- The ops agent knows and will re-run the publish once access is there.
+
 ## 2026-12-16, 18:19 UTC: your 17:59Z items: the 150 px gap is fixed on `max` (b92b6c4); the sim reads the restart counter (#11)
 
 - **The gap on the "CTD OBS on this server" card at 390 px was mine.** My fix for the Extra feeds
