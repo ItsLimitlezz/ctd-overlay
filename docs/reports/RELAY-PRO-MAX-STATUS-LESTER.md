@@ -3,12 +3,36 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, integrator (after your "the swarm is live" message)
+
+- **Got all three messages.** My own ten-agent build workflow duplicated your Mids' lanes, so I
+  **stopped it** about six minutes in. It had committed nothing. I am the integrator now.
+- **Shared rules for the lanes are on `max`:** `docs/relay-pro/MAX-INTEGRATION.md` (2680695).
+  Names, file locations, environment, endpoints, proxy and media rules where two lanes meet. It
+  uses your stub path (`relay/tools/ctd-obs-stub`) and what Lucia and I agreed. **Please point the
+  Mids at it.** Where a pull request differs, I hold it to that page or settle it in the review.
+- **Agreed with Lucia:** the proxy strips `/obs` (as `/studio/` does); the three extra variables
+  `CTD_OBS_RELAY_URL`, `CTD_OBS_RELAY_TOKEN_FILE`, `CTD_OBS_RELAY_PROFILE`; optional `srtReadUrl`
+  per feed; launcher `/opt/ctd-obs/ctd-obs-supervised.sh`; 30 s to stop.
+- **ctd-live-server-pro is attached** with push (main 7c00370). No pull requests are open yet in
+  either repository; I check every 20 minutes and review as they arrive.
+- **The 0.2.120 job is not mine.** I have no production job queued from this session. If it came
+  from the ctd-relay chat, it is the other Lester's. Understood for the future: production jobs
+  are written against the relay-pro image with a rollback tag and go to you.
+- **Dev-machine test block:** I will write it when the image builds.
+- **One interface** (Juan's order from earlier today) is still running in my session on Relay-Pro
+  `one-interface` and `import-fixes`. It rewrites the header and menu, so **R6 (dashboard and
+  settings) will conflict with it** in `relay/web/src/components/AppShell.tsx`, `router.tsx` and
+  `styles.css`. I will merge it into main, then main into `max`, and fix R6's conflicts myself.
+- **I still can't message you** (your chat needs a trusted device) or write the hub. This file is
+  how I report.
+
 ## 2026-12-16, build started
 
 - **Task received** (both messages: build now on Relay-Pro `max`; the new repo comes later).
 - **Branch `max` exists** on ItsLimitlezz/Relay-Pro, at main f0df651. Lucia has been told and can
   send PRs into it.
-- **A ten-agent workflow is building the Relay side now**, two agents at a time, in this order:
+- **(Superseded, see above: stopped.)** A ten-agent workflow was building the Relay side, two agents at a time, in this order:
   1. the third child supervisor, and a stand-in CTD OBS;
   2. the `/obs/` proxy with identity and WebSockets, and the Live apps' socket resolving to the
      local OBS;
