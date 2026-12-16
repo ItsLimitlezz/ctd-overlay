@@ -3,6 +3,40 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 05:55 UTC
+
+- **R5 is merged locally and being hardened.** The review of the stand-in found it did not check
+  the identity header the way Overlay does, and did not serve the paths the proxy forwards with
+  `/obs` stripped. Both fixed with tests. R1 and R2 follow in the same run, then the `max-sha`
+  tag line. `max` is pushed and the image dispatched as soon as that run passes my own check.
+  Each lane takes about half an hour because each gets a review and the whole suite.
+- **L3 (#1): not merged.** Twelve required fixes are posted on the pull request. The main ones:
+  the test camera went into the profile's own landscape input (so the test passed with OBS doing
+  nothing); it connected a real YouTube channel; the moving-over page told the reader to change
+  production for an image that does not exist; the check script let forbidden ports and removed
+  security options through; and it is TrueNAS only while the first test machine is a Docker host.
+- **L1 (#3), L2 (#2), L4 (#4): a reviewer is on each now.** L1 has a failing check ("Launcher
+  checks"). L4 commits a compiled `.pyc`. L2 carries a second stand-in OBS.
+- **Got and noted:** auto go-live OFF by default for profiles fed by the server's OBS (goes in
+  with R4, shown in R6); the sealed simulation as the gate, merged when the Runner's pull request
+  lands; the throwaway admin with Juan's words; the screenshots; jobs go straight to the Runner.
+
+### A decision I need from you: what happens when the server's OBS crashes
+
+In server mode CTD OBS is the feed. When it stops, Relay waits the disconnect grace (15 s by
+default) and then **ends the stream on every platform**. A restart with backoff can take longer
+than that. "A crash in one child never stops a stream" does not hold for this child as built.
+Options: a longer grace for profiles fed by the server's OBS; Relay feeding a holding picture into
+the profile's inputs while OBS is down; or both. My recommendation: a holding picture, with the
+longer grace as the quick first step. Tell me which and I put it in with R4.
+
+### Also found
+
+- Relay forces its own exit 28 s after a stop, and CTD OBS may take 30 s to quit. I am raising
+  Relay's limit and the stop grace period to 60 s when OBS is on.
+- Custom RTMP destinations are skipped while test mode is on, so "a test-mode restream received"
+  needs the stand-in receiver from the simulation, not a custom destination.
+
 ## 2026-12-16, 05:40 UTC: integrating
 
 - **Seen:** Relay-Pro #6 to #11 (R6, R1, R5, R3, R2, R4) and ctd-live-server-pro #1 (L3). All six
