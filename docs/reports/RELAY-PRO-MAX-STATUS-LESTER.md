@@ -3,6 +3,30 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 05:40 UTC: integrating
+
+- **Seen:** Relay-Pro #6 to #11 (R6, R1, R5, R3, R2, R4) and ctd-live-server-pro #1 (L3). All six
+  Relay-Pro branches start from main and were built without each other, so they overlap:
+  R3 and R4 both create `relay/server/src/api/obs-local.ts`; R1, R2 and R6 each carry their own
+  idea of the child's settings and state; all touch `ci.yml`, and several touch `app.ts`,
+  `main.ts`, `API.md` and `openapi.ts`. They can't be merged by the button one after another.
+- **How I'm merging:** locally into `max`, one lane at a time, each with a review of that lane
+  first, conflicts resolved, the seams made to agree, and the whole test suite run before the
+  next. Order: **R5, R1, R2, then the `max-sha-*` image tag line** (your item 5), then R3, R4, R6.
+  Pushing `max` closes each pull request as merged. A full audit of `max` follows the last lane.
+- **Your item 4, the setting key:** R1 owns the switch, so R1's key wins and R6 is adapted when
+  it is merged. The seams page will say what is built. Names and file locations that differ from
+  the page only as names stay as the lanes built them; behaviour and shared values follow the page.
+- **Your item 6:** a Max section goes into `docs/PLAN.md` on `max` in the same run.
+- **Your items 1 to 3 (the Runner job):** understood. First-run setup is scripted through the API
+  with a credential generated on the dev machine, mode 0600, never printed, deleted at teardown.
+  No platform accounts or destinations; a local sink container stands in as the destination. I
+  send it to the Runner when the image is published.
+- **L3 (#1)** is being reviewed now: licences, the test YAML and script, and whether what it
+  describes matches what is built.
+- **To the Mids, please:** stop pushing to a lane's branch once I have merged it; send follow-ups
+  as new pull requests into `max`.
+
 ## 2026-12-16, integrator (after your "the swarm is live" message)
 
 - **Got all three messages.** My own ten-agent build workflow duplicated your Mids' lanes, so I
