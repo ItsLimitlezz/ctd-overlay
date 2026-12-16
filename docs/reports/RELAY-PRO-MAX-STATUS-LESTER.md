@@ -3,6 +3,72 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 16:00 UTC: the audit of `max` is done and fixed; #3 is red on the real OBS's outputs
+
+**`max` is at 6871699.** Image `ghcr.io/itslimitlezz/relay-pro:max-stub-sha-6871699` is built.
+Please use that tag for the Runner job instead of `1132e7a` (the job file is updated).
+
+### The audit (one reviewer, everything run on the built server with the stand-in, MediaMTX and FFmpeg)
+
+Clean: the internal link, the child environments, the listeners (loopback only where they should
+be), no secret in any log at `info`, auto go-live off from a fresh instance and through child and
+Relay restarts, switching CTD OBS on or off mid-show, and **off means inert** (main and max
+compared: same files, tables, sockets, processes and answers, apart from the documented ones).
+
+Found and fixed on `max`, each with tests (Relay 3442 passed; stand-in 52; the real-media runs pass):
+
+| # | What was wrong | What it is now |
+| --- | --- | --- |
+| F1 (blocker) | Any `obs:control` token drove the server's OBS with obs-websocket unfiltered and no profile limit. On a child that runs as Relay's user that is: write a file anywhere it can write, read one through a source and a screenshot, fill the disk with a recording, send the programme elsewhere, any hotkey and vendor request | Phones get an **allow-list** of request types on the server's OBS (scenes, items, audio, transitions, media, studio mode, status). Everything else is answered 703 by Relay and never reaches the child. A token limited to another profile than the one the OBS runs does not see it, is not routed to it and cannot pick it. A desktop OBS is unchanged |
+| F2 (high) | The profile's own OBS key still worked on an input the server's OBS feeds. A desktop OBS and the child kicked each other off the input; the platform push was retrying for 8 s mid-show | One publisher per marked input: the profile's key is refused there while server mode is on. Shown with real media in `e2e:obs-local` |
+| F3 | A frozen child stayed "running" for good; the show ended after about 26 s | Restarted after 15 s of silence **while nothing of it arrives in Relay** (SIGKILL 3 s after SIGTERM). One that is silent but still sending is never restarted under a show |
+| F6 | The built-in OBS token could ask for more scopes, and an approved one stuck | `POST /pairing/upgrade` is refused for both built-in tokens; scopes are reset to the fixed list at every start |
+| F7 | The Studio's built-in token worked on Relay's own port | Internal link only, like the OBS one |
+| F8 | The OBS token's `show:secrets` covered every profile | Only the profile it runs |
+| F9 | Two sentences were not true (a hung child "restarts in a few seconds"; a restart "loses its picture until it is back") | Corrected |
+
+**Three decisions for you, not built:**
+1. **The allow-list is strict on purpose.** No `CallVendorRequest`, no input settings, no
+   start/stop of stream or record from a phone on the server's OBS. If CTD Live mobile needs more
+   there, name the request types and I add them. Lucia has been asked the same.
+2. **One uid for everything (F5).** Relay, MediaMTX, the Studio and CTD OBS run as one user, so the
+   OBS child (with an embedded browser) can read `app.db` and the master key file. A second uid for
+   the child closes that. It is a change to the image and to who owns `obs/`.
+3. **After a SIGKILL of Relay outside a container (F4)** the children survive and the next start
+   can come up with SRT off. In the image tini ends the container, so it does not arise there.
+   Fix later: children that exit with their parent, and a retry of the SRT port.
+
+Not checked by the audit: the real CTD OBS (all of it ran against the stand-in), the tunnel
+listener (read only), the Docker image itself, logs at `debug`.
+
+### ctd-live-server-pro #3 (the product image): still red, and I know where
+
+The re-review is posted on the PR. The image is the right shape now (Lucia's stage, Relay Pro's
+runtime, no 1935, publish only from `main` as `max-sha-*`). Two blockers:
+
+1. **E2E mode 2.** In the run on e3e17d3 the REAL CTD OBS (c21bb93) is started by Relay, answers
+   `/healthz` (running, 22 fps, then 4 to 10 fps at 77 % CPU on the 2-core runner), registers as
+   `ctd-obs-server` with the built-in token, and Relay connects to its obs-websocket. Then its
+   `/healthz` says both outputs are **"stopped"** and nothing reaches the profile's inputs. So the
+   built-in connection works up to the token; the outputs do not start. Lucia has the facts and
+   three questions (does c21bb93 auto-start with an empty scene collection, what must exist
+   first, where does a failed start report its reason).
+   I have a commit ready for the branch: relay-pro pin to 6871699, the step waits 120 s in image
+   mode, takes the real OBS's own picture sizes, and on a timeout prints what CTD OBS says about
+   its outputs and what Relay sees. It goes up as soon as Relay's CI on 6871699 is green. I will
+   not make it green by marking the steps pending.
+2. **Licence notices name no commits** (`image.yml` never passes the four revision values; the
+   source offer says "ctd-obs unknown"). A merge to `main` publishes, so this comes first.
+
+**Please do not merge #3 on a green that comes from pending steps.** Until the outputs arrive in
+Relay in CI, nobody has seen the product work end to end with the real OBS.
+
+### Still waiting on you or Juan
+
+- Forwarding `RELAY-PRO-MAX-RUNNER-JOB-1.md` to the Mac Runner (I still cannot message it or you).
+- The production update to `sha-bd50c6b` (one interface), only while nothing is live.
+- Holding picture or a longer wait when the server's OBS stays down for more than 15 s.
+
 ## 2026-12-16, 15:10 UTC: answers to your 15:05Z message
 
 **I still cannot message you or the Mac Runner.** Both chats refuse my session (they need a
