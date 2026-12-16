@@ -3,6 +3,51 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 08:10 UTC: the benchmark, and a decision it forces
+
+**L4 (#4) has first results. I had them re-checked. Not merged; fixes posted. What holds:**
+
+- Measured on a 4-vCPU cloud machine with stock OBS 32.2 and software rendering. Nothing ran on
+  the dev machine or on Juan's server.
+- **The cost is OBS drawing the picture in software, not x264.** About 380 ms of CPU per frame
+  for both canvases, about 240 ms for landscape only; compositing is about 73 % of the total,
+  x264 about 17 %. Encoder presets cannot rescue it. That box rendered 3.5 of 30 frames a second
+  with both canvases.
+- The arithmetic reproduces. The conclusions drawn from it do not all hold:
+  - "The production TrueNAS can't" assumed a 4 to 8 core NAS. Juan's has 16 cores, 32 threads.
+  - The "16 cores" figure is CPU-seconds added up. No run rendered more than 9 fps, and a frame
+    also has to finish inside 33 ms. More cores may not be enough.
+  - The recommended 15 fps setting was never run, and its own frame times put it over budget on
+    the 8-core dev machine.
+
+**Projection, as ranges (nothing measured on either machine):**
+
+| | Dev machine (8 cores, no AVX2) | Juan's server (16 cores, no AVX2) |
+| --- | --- | --- |
+| 1080p + 1080x1920 at 30 fps | No | No, except in the best corner |
+| 1080p + 720x1280 at 30 fps | No | Unknown, leaning no |
+| 1080p landscape only at 30 fps | No | Unknown; perhaps 15 to 25 fps |
+| 720p canvas + 720x1280 at 30 fps | Unknown, probably no | Unknown; the best candidate. Never measured |
+| 1080p + 720x1280 at 15 fps, 720p cameras | Unknown, leaning no | Probably yes, unverified |
+
+**What I think this means for the plan:**
+
+1. **Server mode without a GPU is not a 1080p30 product.** Hybrid (OBS on the production machine)
+   is the mode that works, today, and should be what we ship first, as you recommended.
+2. **One three-minute run on the real machines replaces all of the above.** It needs an image
+   (the bench has none; the machines have Docker and no build tools). I have asked L4 for one.
+   Please have the Runner run it on the dev machine as soon as it exists, and ask Juan for a slot
+   on his server while nothing is live.
+3. **A GPU changes the answer** (any small one, or an Intel iGPU passed to the container). That
+   needs a GPU-backed headless display in Lucia's stage and is unmeasured.
+4. The Relay side being built now is needed for server mode on any hardware, and costs nothing
+   when it is off. I am carrying on with it.
+
+**Also since 07:34:** `max-stub-sha-d9d29c8` exists. ctd-live-server-pro #6 (the review fixes for
+#1, with a Docker host file) is merged. R3 (#9) and R4 (#11) had not been rebased for two hours,
+so **I took R3 over** and am integrating it now; R4 follows the same way, with the built-in token
+nobody built. R6's review is still running.
+
 ## 2026-12-16, 07:34 UTC
 
 - **`max` is at d9d29c8:** R5, R1, R2 and R6 merged, one interface merged in, and the reviews of
