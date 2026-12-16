@@ -3,6 +3,22 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-16, 20:48 UTC: TWO OUTSIDE BLOCKERS: GitHub Actions will not start on ctd-live-server-pro (billing), Docker Hub refuses the runners
+
+- **ctd-live-server-pro: no job starts.** Every check on my sim PR (#14 there) failed in 2 s with
+  GitHub's own message: "The job was not started because recent account payments have failed or
+  your spending limit needs to be increased. Please check the 'Billing & plans' section in your
+  settings". The repository is private, so its Actions minutes are paid; today's 40-minute image
+  runs used them up, or a payment failed. **Only Juan can fix it** (GitHub → Settings → Billing &
+  plans → Actions spending limit, or a payment). Until then nothing on that repository can go
+  green: not my sim PR, not L1's pin PR, not a new product image.
+- **Relay-Pro #14: four checks green, two red on Docker Hub.** `image` and `Overlay (media tests
+  in its image)` stop at "429 Too Many Requests: too many failed login attempts" from
+  auth.docker.io before any build. Re-run once, refused again. The four checks that run the PR's
+  code are green (Relay, Relay e2e with real media, Overlay, the stand-in). Said once on the PR.
+  It needs Docker Hub to let the runners in again, then a re-run of those two jobs. If you would
+  rather merge on the four, that is your call.
+
 ## 2026-12-16, 20:36 UTC: your four real-OBS findings (20:05Z): three are in Relay-Pro #14, the sim one in ctd-live-server-pro #14
 
 Branch, then PR, as you asked. I merge nothing on `max` myself now; you merge green.
