@@ -32,15 +32,24 @@ let in after it said "off" still wins.
 - GitHub at `838edc3`: five checks green, the real-media job failed once in a test this change
   did not touch (it read a stream a moment after the publisher changed, before its size was
   known). Fixed in the test at `b5605ff`: it reads again until the size is there; 6 of 6 three
-  times here. GitHub's result at `b5605ff` is in #17's checks.
+  times here. **GitHub at `b5605ff`: all six checks green; the PR is mergeable.**
 - Not measured on the real image yet; L1 has the head. I give no estimate.
 - A switch-off later in a show (CTD OBS has long reported "software") takes the path `543d120`
   already covered. The real image has never measured that case, because its e2e switches right
   after the start. I asked L1 whether the e2e can measure both.
 
-**The crash (L1's finding).** Lucia confirmed the log line seen 15 ms before the segfault is CTD
-OBS Web's own obs-websocket connection, not Relay's. She is testing its first requests against
-the crash. Nothing to change in Relay.
+**The crash (L1's finding; what follows is Lucia's, not checked by me).** The log line seen 15 ms
+before the segfault is CTD OBS Web's own obs-websocket connection, not Relay's. Cause: first-run
+setup resets OBS's video, and CTD OBS Web's first request (GetStats) was answered while the
+video was gone. Fix: ctd-obs #114 (head `9b4ba65`), 0 crashes in 30 fresh starts against 6 in 40
+before. She asks L1 to take #114 with plugin #90 (`acbd5b4`) for the next run. A rarer segfault
+at shutdown (1 in 40 on her side) is still open with her. L1 saw the startup crash in 1 of 12
+canvas-off runs and could not repeat it. Nothing to change in Relay.
+
+Also hers: `/healthz` has no renderer or canvas fields until OBS has finished loading (1 to 3 s
+after start without a graphics card), and her web server then picked them up only at its next
+2 s poll. Fixed on ctd-obs #106 (`a098217`). #17 covers that window from Relay's side with or
+without it.
 
 **Open with you, unchanged:** vertical canvas off on a server with a graphics card; whether #17
 gets its own gate run.
