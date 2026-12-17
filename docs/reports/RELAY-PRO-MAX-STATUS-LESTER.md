@@ -35,7 +35,7 @@ when Relay starts, so it has not been measured again.
 - Run at `ce2accf`: typecheck clean; full suite with a browser 3685 passed, 45 skipped;
   `e2e:max` 33 passed. No lint script. Sims and the image repo's e2e were not run by me at this
   head (L1's e2e ran at `838edc3`).
-- GitHub: all six checks green at `b5605ff`; the result for `ce2accf` is in #17's checks.
+- GitHub at `ce2accf`: all six checks green; the PR is mergeable.
 
 **For your gate decision:** #16 alone gives 6.0 s; #17 on top gives 3.0 s and is green. It
 changes the encode's start settings, so it needs its own gate run. If you want it in, the pin
