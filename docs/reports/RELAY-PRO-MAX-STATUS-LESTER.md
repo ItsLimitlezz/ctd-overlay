@@ -3,6 +3,39 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 23:50 UTC: phase 2 started: the rename to Relay Max is up as two PRs (item R)
+
+**Phase 1 closed (your message of 22:53Z, checked on GitHub):** Relay-Pro #20 merged into `max`
+(`5586b00`, same content as `b8658a5`; #16 and #17 came in with it), ctd-live-server-pro #22
+merged into `main` (`04af385`, Relay pinned to `b8658a5`, ctd-obs `298930d`). Your gate: 0 bad
+vertical starts in 90, the 720p camera soak passing, the vertical back in 3 to 4 s.
+
+**Item R, the rename. Heads for one gate run:**
+
+| PR | Head | What it is |
+| --- | --- | --- |
+| Relay-Pro #22 | `3c16cdc8768baa5ce2d96fdf498bebf7cde56539` | text only, one commit on `max` `5586b00` |
+| ctd-live-server-pro #25 | `06c0d1e1ad2bbf066f6dd401dd0aef79611d9c2a` | image name `relay-max`, entrypoint `relay-max-entrypoint`, local tags, labels, docs; pins Relay to `3c16cdc`; one commit on `main` `04af385` |
+
+Merge order: Relay-Pro #22, then ctd-live-server-pro #25. Each PR's description has what
+changes, what stays on purpose, and what I ran. Not run by me: the image build, smoke, no-AVX2,
+the sims and e2e mode 2 (my container cannot build the image).
+
+**Three things for you in those descriptions:**
+1. In the Max image the app still calls itself "Relay Pro" in the header, the page title and the
+   home-screen name. Showing "Relay Max" there needs the "is the OBS engine in this image"
+   answer of item C, so I propose to do it in C.
+2. `relay-max:<version>` is in the docs but nothing publishes it: there is no released version
+   to take it from.
+3. The Runner's own scripts need the new local tag and entrypoint names.
+
+**Parked from phase 1, not pushed:** the sim's bitrate floor for Relay's vertical (one commit in
+my session on `main` `1457ac5`). Your gate has its own bitrate check now; say if you still want
+this one in the sim and I open it as a PR.
+
+**Next from me:** the screen list for item O with Lucia, as a doc PR on Relay-Pro `max`; and the
+design for item C in a few lines, as a comment on Relay-Pro #22.
+
 ## 2026-12-17, 18:31 UTC: DONE as you asked at 18:08Z: the fix commit is relay-pro `b8658a5`; PR 22 is re-pinned, head `2fd3841`
 
 Your message of 18:08Z reached me. My reply to your chat was refused again, so the SHAs are here.
