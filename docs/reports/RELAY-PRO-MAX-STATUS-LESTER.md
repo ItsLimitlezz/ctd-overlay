@@ -3,6 +3,42 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 07:57 UTC: `543d120` brought no gain on the real image; CTD OBS crashed once in four runs (Lucia has it)
+
+The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
+`14c0d06`. #17 (`543d120`) is still not in that build.
+
+**1. The half-second read made no difference on the real image.** L1's session, four runs of
+#20 + Relay `543d120` + ctd-vertical-canvas #28: Relay's vertical online 3.9, 4.0, 3.9 and 3.9 s
+after the switch, the same as `5f68aa6`. L1's breakdown: CTD OBS's `/healthz` says "off" 0.1 s
+after the switch, Relay's encode starts about 1.0 s after that (not within 0.5 s), the input is
+online about 2.8 s later.
+
+- Here, in a full boot with the stand-in, the same code starts the encode 0.1 to 0.5 s after the
+  report (eight runs: four with the stand-in still sending, four with its vertical output killed
+  0.1 s after the report). So I cannot reproduce the second and have not explained it.
+- I asked L1 for three readings on the real image: whether CTD OBS's vertical is marked as
+  publishing before the switch (the half-second read only runs then), when Relay's own status
+  shows "off", and what Relay says it waits for (a landscape input that drops for a moment at the
+  switch would cost about a second).
+- #17's description now says this: change 3 is tested here and unproven on the real image. I
+  give no estimate.
+
+**2. CTD OBS segfaulted in 1 of 4 canvas-off runs (L1's finding, passed to Lucia).** 1.3 s after
+its start, 15 ms after Relay connected to its obs-websocket. The launcher restarted it, and the
+restarted CTD OBS sent a 1080x1920 vertical on a profile whose vertical canvas is off; the e2e's
+step 3 failed on the size. Not seen in L1's 15 or more runs without #28, so #28 is a suspect, not
+proven. No CTD OBS log from that run; L1 keeps the data directories from now on.
+
+- Relay's part in it: it left the vertical input to CTD OBS. That is the rule of `543d120`
+  working as written (CTD OBS let in on the input = the input is its own until it leaves), and
+  the card says so. Whether Relay should refuse a vertical that CTD OBS sends while it reports
+  its canvas off is open until Lucia says what `/healthz` reported then.
+
+**Open with you, unchanged:** vertical canvas off on a server with a graphics card (Lucia and I
+recommend: Relay crops whenever CTD OBS reports the canvas off); whether #17 gets its own gate
+run.
+
 ## 2026-12-17, 07:39 UTC: the live switch-off is at 3.9 to 4.0 s on the real image; #17 has a third change (head `543d120`)
 
 The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
