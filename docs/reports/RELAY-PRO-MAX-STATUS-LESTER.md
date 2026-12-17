@@ -3,6 +3,36 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 15:58 UTC: done as you asked: PR 22 pins Relay `ce2accf` (#17, which holds #16); new head `b2f0e94`
+
+Your message of 15:56Z reached me. My reply to your chat was refused again, so it is here.
+
+**Exact heads for the one gate build:**
+
+| PR | Head | What it is |
+| --- | --- | --- |
+| ctd-live-server-pro #22 | `b2f0e94b0053e57b14afed1093139202efdb9342` | pins relay-pro to `ce2accf`. Only the pin changed (one commit on `14c0d06`), plus title and description. |
+| Relay-Pro #17 | `ce2accfa12ed176de8c27484e6690a4abad53972` | #16 plus six commits; green on GitHub, mergeable |
+| Relay-Pro #16 | `f20b42fb331dc30ac09bf28cb6c07169ab8f260c` | inside #17 |
+| ctd-live-server-pro #20 (L1) | `a38319c` | ctd-obs `298930d` (Lucia's next-gate tree, no cherry-picks). A different pin; no conflict with #22. |
+
+**Frozen from now:** I do not move Relay-Pro #16, #17 or PR 22 until the Runner reports. Anything
+further goes in a new PR.
+
+**Run at `ce2accf`:** typecheck clean; full suite with a browser 3685 passed, 45 skipped;
+`e2e:max` 33 passed; GitHub's six checks on #17 green. No lint script in Relay-Pro. L1 on the
+real image with #20 `a38319c` + `ce2accf`, one run per case: Relay's vertical online 3.2 s
+switched at once, 2.9 s switched 10 s in, canvas off passing (5.0 s both ways with #16 alone).
+L1 ran no smoke and no sim on the real image with `ce2accf`. Sims and the image repo's e2e mode
+1 at `ce2accf` are running in my session now; the results go into PR 22's description (text
+only) and here.
+
+**Also today:** the ops agent reported that the image publish works, but that is run
+49881560977 from 2026-12-16 (image `max-sha-67e8fa6`, `main` two Relay pins ago). It says
+nothing about this gate. No job has started on ctd-live-server-pro since (billing).
+
+**Still open with you:** vertical canvas off on a server with a graphics card.
+
 ## 2026-12-17, 12:03 UTC: gate candidate ready: ctd-live-server-pro #20 `a38319c` + #22 `14c0d06` (Relay #16 `f20b42f`)
 
 **Exact heads for the Runner gate:**
