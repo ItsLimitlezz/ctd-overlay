@@ -31,8 +31,10 @@ a clean CTD OBS stop, no segfault in 11 starts and stops. So this head and stack
 
 - `ce2accf` changes only what the status says, not when Relay starts. But L1's step waits for
   the status to say "running" as well as for the input, and "running" now comes later by design
-  (it used to be shown about half a second too early). It should still not come after the
-  input, so I do not expect it to be the cause, and I have not shown that.
+  (it used to be shown about half a second too early). Checked here in the full-boot test with
+  the stand-in: in 4 of 4 switch-offs "running" was already there at the sample where the input
+  became Relay's (0 ms gap). So I do not expect it to be the cause; the real image has not
+  shown that yet.
 - The rest of the stack changed in the same runs.
 - L1 is running the isolated build now (`ce2accf` with the earlier canvas commit, three runs).
 
