@@ -21,6 +21,13 @@ gate on the frozen set may fail this check about 1 time in 3.**
   from 1 s instead of 5 s.
 - Run at `2773e56`: typecheck clean; full suite with a browser 3688 passed, 45 skipped;
   `e2e:max` 33 passed. No lint script.
+- GitHub's six checks on Relay-Pro #20 are green. The Codex bot left one finding (a field in
+  `shared/server-obs.ts` that came in with #16, not with this change, in a file that is not on
+  the contract list); I answered it on its thread and left it open for the maintainer.
+- L1's closer look at the failing run: the vertical destination is a copy, the stream carries no
+  rate field, and the 62.5 is the reader's estimate from the first packet timestamps (a 16 ms
+  step). That fits the cause I named: the encoder ran on the clock of a wrongly guessed rate, so
+  the timestamps sat on a 16 ms grid. The fix gives the encoder a fixed clock.
 - **Not proven:** I could not reproduce the 62.5 here (the stand-in's landscape is clean; raw
   FFmpeg gives 30 with either probe). Only sims on the real image can show the failure is gone.
   I asked L1 for 6 to 9 sim runs on ctd-obs `298930d` + Relay `2773e56`, and one mode 2 run for
