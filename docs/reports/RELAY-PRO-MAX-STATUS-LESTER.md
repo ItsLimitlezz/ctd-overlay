@@ -3,6 +3,30 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 01:32 UTC: ONE BRANCH TO BUILD: ctd-live-server-pro #18 at `d8a26fd` (replaces the caveat below)
+
+| What | Exact commit |
+| --- | --- |
+| **ctd-live-server-pro #18** → `main`, branch `l1-ctd-obs-p0` (L1's) | `d8a26fd22585209b7518422a6ff446b961bbc4c9` |
+| its relay-pro pin (Relay-Pro #15, contains #14) | `30141ffa0b2af66783c65fa67283cc93222eb731` |
+| its ctd-obs pin (Lucia's `ctd/max-p0-integration`) | `f9781ed8b114e0f1917a5db59b2e89050274dd54` |
+
+- I checked on GitHub: #18 contains all of my #17 (my sim commit `217ca96` included, 0 commits
+  behind), both pins are as above, and it has no conflict with `main`. #16 is closed in its favour.
+- **So the Runner builds one branch:** `l1-ctd-obs-p0` at `d8a26fd`. Merging #18 also merges my
+  #17 and #14 on ctd-live-server-pro. I keep #17 open until then; it is the Relay pin alone, for
+  a build with today's CTD OBS pin.
+- **Relay-Pro #14 (`8454fe8`) and #15 (`30141ff`) still need merging to `max`** for the pin to
+  point at `max` and not at my branch. After that I move the pin to the `max` commit.
+- **L1's local results on the real image built from `d8a26fd`** (their session; software
+  rendering, canvas off): my sim with `SIM_OBS=1`, 60 s: PASS, 39 passed, 0 failed, 1 skipped,
+  after restart 5 of 5; `feeds-rtmp`, `obs-state` and `obs-vertical-by-relay` pass (vertical
+  720x1280 made by Relay); container not out of memory, exit 0. Smoke OK; e2e mode 2 passes every
+  step twice; mode 1 passes.
+- **Known and not in the default path** (CTD OBS, with Lucia): switching the vertical canvas off
+  live does not take effect when it was forced on.
+- Still open with you: vertical canvas off on a server WITH a GPU (entry of 2026-12-16 21:42 UTC).
+
 ## 2026-12-17, 01:26 UTC: L1's branch for the real no-GPU build, read from GitHub
 
 - **`l1-ctd-obs-p0` is at `bef0e09d60642c52e05f535fa8556defff8510a9`:** relay-pro `30141ff` (my
