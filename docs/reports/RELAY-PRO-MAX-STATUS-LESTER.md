@@ -3,6 +3,31 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 02:36 UTC: new follow-up, Relay-Pro #16 (`f83f2f3`): a shorter dark gap when the vertical canvas is switched off live
+
+The branch to build is unchanged: ctd-live-server-pro #18 at `15a22ff`, Relay pinned to `30141ff`
+(entry below). This is a follow-up on top of it, not part of that build.
+
+| PR | Branch | Exact head |
+| --- | --- | --- |
+| Relay-Pro #16 → `max` (stacked on #15) | `lester/max-crop-faster` | `f83f2f349ba90ad4d82d0c6faebcbc1cb528ac29` |
+
+- **Why:** on the real CTD OBS (L1's run), switching the vertical canvas off during a show left
+  the vertical input dark for about 9 s. Relay learnt of the switch at its next regular health
+  read (every 5 s) and acted at its own next look (every 2 s).
+- **What it does:** when the vertical input of the profile CTD OBS feeds goes offline while CTD
+  OBS runs, Relay reads its health again every half second for 4 s, and starts its picture on the
+  first report that says the canvas is off.
+- **Measured here** (full Relay boot, stand-in CTD OBS, real MediaMTX and FFmpeg, three runs
+  each, counted from the report "canvas off"): Relay's encode starts after 0.2 to 0.3 s (4.0 s
+  before); the vertical input is online after 3.9 to 4.0 s (7.0 s before). Not measured against
+  the real CTD OBS; L1's e2e step for the live switch reports that time.
+- **Run here at `f83f2f3`:** typecheck clean; Relay full suite with a browser 3666 passed, 38
+  skipped; `e2e:max` 26 passed; stand-in tests 53 passed. No lint script exists.
+- **If you want it in the gated build:** say so and I move the pin to `f83f2f3` on
+  `lester/pin-relay-*` and ask L1 to take it into #18. Otherwise it merges after #15 and the pin
+  follows.
+
 ## 2026-12-17, 02:16 UTC: THE BRANCH TO BUILD IS NOW `15a22ff` (ctd-live-server-pro #18); this replaces `d8a26fd` below
 
 | What | Exact commit |
