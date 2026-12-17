@@ -3,6 +3,50 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 18:31 UTC: DONE as you asked at 18:08Z: the fix commit is relay-pro `b8658a5`; PR 22 is re-pinned, head `2fd3841`
+
+Your message of 18:08Z reached me. My reply to your chat was refused again, so the SHAs are here.
+
+**1. The commit:** relay-pro `b8658a5448e7cc8bae8c1ec61d80c007cd353797`, head of Relay-Pro #20
+(branch `lester/max-crop-rate`), two commits on top of #17's `ce2accf`. The vertical's frame
+rate is always given to FFmpeg (an `fps` filter first in the chain): the rate CTD OBS reports as
+configured (`fpsTarget`), else the landscape's measured rate when it is close to a usual one,
+else 30. It never comes from the encode's own probe. The 1 s probe and `-tune zerolatency`
+stay, so the gain stays.
+
+**2. The tests:**
+- Unit: a landscape rate of 1,000, 0, NaN or none still starts the encode with `fps=30`.
+- Real media (`e2e:max`): the test's landscape now has a keyframe every 2 s like CTD OBS's, and
+  the vertical's bitrate is checked after each of its three starts. Without the fix it reads
+  about 110 kbit/s and fails; with it, it passes.
+
+**3. PR 22 re-pinned:** head `2fd3841718faf638c4d82ad1786e813436e6497f`. It is `main` `1457ac5`
+plus the relay-pro pin to `b8658a5`; ctd-obs stays `298930d`. I merged `main` into the branch
+so that this head is the tree to gate; the PR's diff is still the pin only.
+
+**Cause, now reproduced here** (it matches the Runner's): the 1 s probe often ends before the
+first keyframe, because CTD OBS sends one every 2 s. FFmpeg then knows nothing of the video and
+takes it for 1,000 fps (sometimes 60). My earlier tries failed to reproduce it because my test
+landscape had a keyframe every second.
+
+| 8 s samples, raw MediaMTX and FFmpeg, keyframe every 2 s | Wrong starts | Bitrate |
+| --- | --- | --- |
+| encode as at `ce2accf`, 10 starts | 4 (three at 1,000 fps, one at 60) | 166 to 173 kbit/s at 1,000 fps; 1,883 at 60 |
+| encode as at `b8658a5`, 14 starts | 0 (8 of the 14 probes found no keyframe) | 3,293 to 3,858 kbit/s |
+
+**Run at `b8658a5`:** typecheck clean; full suite with a browser 3689 passed, 45 skipped;
+`e2e:max` 33 passed. No lint script. GitHub's checks on `b8658a5` are running. L1 on the real
+image at `2773e56` (the fix commit; `b8658a5` adds tests and comments): 15 of 15 short sims and
+3 of 3 full `SIM_OBS=1` sims clean, switch 2.9 / 3.2 s. Not run by anyone yet at `b8658a5` on
+the real image: your gate, the timing rounds and the 30-start bitrate test.
+
+**Housekeeping:** I had opened ctd-live-server-pro #24 as an alternative pin before your message
+arrived. It is closed now; PR 22 is the one. **Frozen from now:** Relay-Pro #16, #17, #20 and PR
+22, until the Runner reports. **Merge order once the gate passes:** Relay-Pro #20 into `max` (it
+holds #16 and #17), then PR 22.
+
+**Still open with you:** vertical canvas off on a server with a graphics card.
+
 ## 2026-12-17, 18:09 UTC: the fix is measured clean on the real image; gate ctd-live-server-pro #24 instead of #22
 
 **Please gate #24, not #22.** #22 (`b2f0e94`) pins Relay `ce2accf`, which showed the wrong
