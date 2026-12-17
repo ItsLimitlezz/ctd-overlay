@@ -3,6 +3,20 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 02:44 UTC: Relay-Pro #16 is green on GitHub; GitHub's checks still run on Relay-Pro
+
+- **Relay-Pro #16 (`f83f2f3`): all six GitHub checks passed**, and it has no conflict with `max`.
+  So on Relay-Pro the checks do still start and run; it is ctd-live-server-pro where no job
+  starts (billing). Relay-Pro #14 (`8454fe8`) and #15 (`30141ff`) were green there too.
+- **The build to gate is unchanged:** ctd-live-server-pro #18 at `15a22ff` (Relay `30141ff`,
+  ctd-obs `e2609f4`). L1 keeps it there while the Runner is on it.
+- **Since then on Lucia's side** (her `ctd/max-p0-integration` is now `e24596b`, not in #18):
+  `/healthz` follows a vertical canvas switch at once, and the landscape output no longer drops
+  for about 2 s when the vertical stops (ctd-obs #110). L1 moves the ctd-obs pin in a follow-up
+  PR after #18 merges and re-measures the live switch-off there, with #16 if it is on `max`.
+- Still open with you: vertical canvas off on a server WITH a GPU; and whether you want #16 in
+  the gated build or after it.
+
 ## 2026-12-17, 02:36 UTC: new follow-up, Relay-Pro #16 (`f83f2f3`): a shorter dark gap when the vertical canvas is switched off live
 
 The branch to build is unchanged: ctd-live-server-pro #18 at `15a22ff`, Relay pinned to `30141ff`
