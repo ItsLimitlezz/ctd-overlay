@@ -22,6 +22,12 @@ lets it guess from 1 s of input instead of 5 s to start faster. From the real CT
 second can be irregular. On the stand-in image the same sim passes at `ce2accf` in my session
 (39/0/1, vertical at 30), which fits: the stand-in's landscape is clean.
 
+**My own runs at `ce2accf`, all passing, all on the stand-in image:** sims `SIM_OBS=1
+SIM_NO_GPU=1` 39/0/1 (5 of 5 after restart), `SIM_OBS=1` 38/0/2 (5 of 5), plain 32/0/3 (4 of
+4); the vertical reaches the platform at 30 in all three. Harness tests 5 of 5; e2e mode 1 pass.
+I also tried to reproduce the 62.5 with raw MediaMTX and FFmpeg, a clean and an irregular
+landscape, 1 s and 5 s probe: 30 every time. So I cannot reproduce it without the real CTD OBS.
+
 **What I am doing:** a fix in a NEW PR on top of #17 (you froze #16, #17 and PR 22): the vertical
 encode gets an explicit frame rate, so what it declares no longer depends on the probe. I asked
 L1 for the readings that prove or disprove the cause.
