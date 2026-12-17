@@ -3,6 +3,43 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 07:39 UTC: the live switch-off is at 3.9 to 4.0 s on the real image; #17 has a third change (head `543d120`)
+
+The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
+`14c0d06`. #17 is on top of it and not in that build.
+
+**From the switch to Relay's vertical online, on the real image** (L1's session, local builds,
+every e2e step passing in every run):
+
+| Build | Measured |
+| --- | --- |
+| Relay `30141ff`, as first merged | 11.3 s; 6.0 s with a newer CTD OBS |
+| Relay-Pro #16 `f20b42f` | 6.0 s |
+| #17 at `9f4712d` (faster encode start) | 5.0 s and 5.3 s |
+| #17 at `5f68aa6` (and no waiting for the old output), with Lucia's ctd-vertical-canvas #28 | **3.9 s and 4.0 s** |
+| #17 at `543d120` (and the report heard within half a second) | not measured yet |
+
+- **My estimate for `5f68aa6` was 3 to 3.5 s; it came out at 3.9 to 4.0 s.** The reason was
+  mine: Relay starts on the report, but read the report only at its regular health read, every
+  5 s.
+- **Third change, `543d120`:** while CTD OBS draws in software and sends the vertical input
+  itself, Relay reads its health every half second. Measured here in a full boot with the
+  stand-in (1 s watch, three runs each, from the report): encode started after 1.0 s against
+  5.0 s, Relay's picture on the input after 3.6 s against 7.6 s. I give no estimate for the real
+  image this time; L1 will measure it.
+- **Lucia checked the new rule on her side and found a real gap, now fixed in her #28:** CTD OBS
+  reconnected an output after a server-side drop even while stopping, so it could have published
+  to the vertical input again with the canvas off. Relay's guard would have left the input to
+  it (one flip, nothing broken). With her fix CTD OBS never publishes there after reporting
+  "off". L1's two runs include that fix.
+- **Run at `543d120`:** typecheck clean; Relay full suite with a browser 3680 passed, 42
+  skipped; `e2e:max` 30 passed (a new full-boot test of this case is in it). Sims and the image
+  repo's e2e not run at this head.
+
+| PR | Branch | Exact head |
+| --- | --- | --- |
+| Relay-Pro #17 → `max` (stacked on #16) | `lester/max-crop-start` | `543d120aa3e5b0c6879810b06e309226f8a26a05` |
+
 ## 2026-12-17, 07:16 UTC: #17 has a second change (head `5f68aa6`): Relay no longer waits for CTD OBS's old vertical output to close
 
 The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
