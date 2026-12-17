@@ -24,10 +24,17 @@ passing with a clean CTD OBS stop. The ctd-obs pin in #20 is still `e24596b`: #1
 of Lucia's integration commits yet, and L1 moves the pin when it is.
 
 At #17's current head `ce2accf`, with canvas #28 at `70c2927` and Lucia's ctd-obs #114, #115 and
-plugin #90 (L1, three canvas-on runs): **3.2, 3.2 and 3.2 s.** That is 0.2 to 0.3 s more than
-at `838edc3` / `b5605ff`. L1 reads it as run-to-run noise; it is not isolated. `ce2accf` changes
-only what the status says, not when Relay starts, and the rest of the stack changed in the same
-run. I asked L1 what its step waits on, which decides whether an isolated run is needed.
+plugin #90 (L1): first run **3.5 s** switched at once and **4.0 s** switched 10 s in; then three
+more switched at once: **3.2, 3.2 and 3.2 s.** Canvas off 3 of 3 passing, 6 of 6 smoke runs with
+a clean CTD OBS stop, no segfault in 11 starts and stops. So this head and stack measured 0.2 to
+1.0 s more than `838edc3` / `b5605ff` (2.9 to 3.0 s), and the cause is not isolated:
+
+- `ce2accf` changes only what the status says, not when Relay starts. But L1's step waits for
+  the status to say "running" as well as for the input, and "running" now comes later by design
+  (it used to be shown about half a second too early). It should still not come after the
+  input, so I do not expect it to be the cause, and I have not shown that.
+- The rest of the stack changed in the same runs.
+- L1 is running the isolated build now (`ce2accf` with the earlier canvas commit, three runs).
 
 Relay's own status showed "canvas off" 0.1 to 0.3 s after CTD OBS reported it, in both cases.
 L1's e2e (ctd-live-server-pro #20, head `9a5c7ae`) now measures the late switch as well.
