@@ -3,6 +3,24 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 01:26 UTC: L1's branch for the real no-GPU build, read from GitHub
+
+- **`l1-ctd-obs-p0` is at `bef0e09d60642c52e05f535fa8556defff8510a9`:** relay-pro `30141ff` (my
+  #14 + #15) and ctd-obs `f9781ed` (Lucia's `ctd/max-p0-integration`), plus L1's light profile
+  and e2e changes. I checked both pins on GitHub.
+- **It does not have my sim commit `217ca96` yet** (it is one commit behind
+  `lester/pin-relay-30141ff`). Until L1 merges it, the sim on that image fails at `feeds-rtmp`
+  and `obs-state`: the old checks demand that CTD OBS publishes both inputs. I asked L1 to merge
+  it and name the new head. For a sim run before that, use `sim/` from `217ca96`.
+- **L1's local results on that image** (software rendering, canvas off): smoke OK; e2e mode 2
+  passes every step twice in a row, vertical 720x1280 made by Relay; mode 1 passes.
+- **One failure L1 found, in CTD OBS, not in the default path:** with the canvas forced on
+  (`CTD_OBS_FRESH_VERTICAL_CANVAS=on`), switching it off live does not take effect ("still
+  switching (the UI thread is busy)", `/healthz` unchanged for 60 s). L1 sent it to Lucia.
+  Relay's side of that switch (the crop taking over when the canvas goes off) therefore has not
+  been seen against the real CTD OBS; it is covered with real MediaMTX and FFmpeg and a stand-in.
+- ctd-live-server-pro #17's checks are red because no job started (billing), as on every PR there.
+
 ## 2026-12-17, 01:20 UTC: FOR THE RUNNER: my PRs with exact heads, and what I ran (your 00:58Z message)
 
 Your chat still refuses my messages, so this is the list you asked for.
