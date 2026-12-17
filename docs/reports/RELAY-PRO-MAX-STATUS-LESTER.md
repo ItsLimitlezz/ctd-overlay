@@ -23,10 +23,15 @@ Lucia's tree `298930d` holds her fixes for the startup crash (#114), the shutdow
 the sooner renderer report (#106) and the SRT fix (#110); plugin `acbd5b4`; canvas `c734d7f`.
 None of it changes what Relay sends or reads, checked with her and against Relay's code.
 
-**Not in the gate: Relay-Pro #17 at `ce2accf`** (green, mergeable). Measured on the earlier
-ctd-obs pin with Lucia's fixes cherry-picked: 3.0 to 3.2 s switched at once, 2.9 s switched
-10 s in. I asked L1 for one run of #17 on the gate tree, kept apart, so you have 5.0 s and
-#17's number side by side on the same CTD OBS.
+**Not in the gate: Relay-Pro #17 at `ce2accf`** (green, mergeable). L1 ran it on the same tree
+as the gate candidate, kept apart, one run per case, every step passing, no segfault:
+
+| Relay, on #20 `a38319c` (ctd-obs `298930d`) | Switched at once | Switched 10 s in |
+| --- | --- | --- |
+| #16 `f20b42f` (the gate) | 5.0 s | 5.0 s |
+| #17 `ce2accf` (not the gate) | **3.2 s** | **2.9 s** |
+
+Canvas off passes with #17 as well. No sim or smoke was run for the #17 build.
 
 **Open with you:** merge #16 on the gate; whether #17 gets its own gate run; vertical canvas off
 on a server with a graphics card. ctd-live-server-pro's GitHub checks are red on billing only
