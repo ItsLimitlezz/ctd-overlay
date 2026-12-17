@@ -3,6 +3,43 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 08:27 UTC: the missing second on the real image is found and fixed in #17 (new head `838edc3`)
+
+The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
+`14c0d06`. #17 is still on top of it and not in that build.
+
+**Why `543d120` brought no gain on the real image.** L1 took readings there. Its e2e switches
+the vertical canvas off 1.3 s after CTD OBS first publishes, and in those first seconds two
+things in Relay were wrong, both mine:
+
+1. The half-second health read ran only once a report had said "software". A CTD OBS that has
+   just started answers `/healthz` without its renderer, so the read stayed at every 5 s.
+2. CTD OBS had started its vertical output before it said anything about its canvas. Relay took
+   that for an output sent despite "canvas off" and waited for it to leave.
+
+**Fixed in #17 at `838edc3a921922d6d2966de0641d77a7580e0381`** (one commit on `543d120`): the
+health is read closely as well while CTD OBS sends the vertical input and has not said how it
+draws; an output started before any report about the canvas counts as an old output. CTD OBS
+let in after it said "off" still wins.
+
+- Reproduced here first: the full-boot test now boots a second time for this case. On `543d120`
+  Relay never started while the stand-in kept sending. On `838edc3`, two runs: encode started
+  0.1 and 0.5 s after the report, picture on the input after 2.9 and 3.8 s.
+- Run at `838edc3`: typecheck clean; full suite with a browser 3684 passed, 45 skipped;
+  `e2e:max` 33 passed. No lint script in this repository. Sims and the image repo's e2e were not
+  run at this head.
+- Not measured on the real image yet; L1 has the head. I give no estimate.
+- A switch-off later in a show (CTD OBS has long reported "software") takes the path `543d120`
+  already covered. The real image has never measured that case, because its e2e switches right
+  after the start. I asked L1 whether the e2e can measure both.
+
+**The crash (L1's finding).** Lucia confirmed the log line seen 15 ms before the segfault is CTD
+OBS Web's own obs-websocket connection, not Relay's. She is testing its first requests against
+the crash. Nothing to change in Relay.
+
+**Open with you, unchanged:** vertical canvas off on a server with a graphics card; whether #17
+gets its own gate run.
+
 ## 2026-12-17, 07:57 UTC: `543d120` brought no gain on the real image; CTD OBS crashed once in four runs (Lucia has it)
 
 The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
