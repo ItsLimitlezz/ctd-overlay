@@ -3,6 +3,36 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 07:16 UTC: #17 has a second change (head `5f68aa6`): Relay no longer waits for CTD OBS's old vertical output to close
+
+The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
+`14c0d06`. #17 is on top of it and not in that build.
+
+| PR | Branch | Exact head |
+| --- | --- | --- |
+| Relay-Pro #17 → `max` (stacked on #16) | `lester/max-crop-start` | `5f68aa68d98a688011b7ec67aa33a430f6c3ea37` |
+
+- **Why:** the 1.9 to 2.2 s CTD OBS took to report "canvas off" was Lucia's: the report went out
+  only after the vertical output had closed, and closing takes a couple of seconds. She now
+  reports at once (ctd-vertical-canvas #28; reaches the image with the next gate). But Relay
+  waited for that old connection to leave the input, so her fix alone would gain nothing.
+- **What changed in Relay:** with "software rendering, canvas off" reported, Relay publishes its
+  picture although CTD OBS's old output is still on the input; the media server drops the old
+  connection.
+- **A rule changed, so you should know it.** In #15 the rule was "Relay returns when the canvas
+  is off AND CTD OBS's publish has left the input". It is now: "the report is enough". What keeps
+  the two from taking the input in turns: whenever CTD OBS is let in on the vertical input, the
+  input is its own until it leaves it, or until it has reported "canvas on" and later "off"
+  again. While that holds Relay never publishes over it. So a CTD OBS that publishes although it
+  reports "off" wins once and keeps the input.
+- **Tested here:** three unit cases, and with a real MediaMTX and FFmpeg: CTD OBS sends vertical,
+  reports on, then off while still sending; Relay's 720x1280 picture takes the input, the old
+  connection is dropped, and the input stays Relay's. Relay full suite with a browser 3679
+  passed, 39 skipped; `e2e:max` 27 passed; typecheck clean.
+- **Not seen against the real CTD OBS.** L1's real-image numbers (entry below) are for `9f4712d`,
+  before this change and before Lucia's #28. With both I expect about 3 to 3.5 s from the switch
+  to Relay's picture; that is an estimate, and my last estimate of this kind was wrong.
+
 ## 2026-12-17, 07:01 UTC: #17 on the real image: Relay's part of the dark gap fell from 5.6 s to about 3 s
 
 L1 ran the live switch-off with relay-pro `9f4712d` (#17) on a local build of the real image
