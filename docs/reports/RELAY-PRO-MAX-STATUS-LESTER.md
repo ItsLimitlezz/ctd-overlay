@@ -23,6 +23,12 @@ plugin #90, canvas #28): 2.9 s in both cases, canvas off 6 of 6 passing with no 
 passing with a clean CTD OBS stop. The ctd-obs pin in #20 is still `e24596b`: #114 is not in one
 of Lucia's integration commits yet, and L1 moves the pin when it is.
 
+At #17's current head `ce2accf`, with canvas #28 at `70c2927` and Lucia's ctd-obs #114, #115 and
+plugin #90 (L1, three canvas-on runs): **3.2, 3.2 and 3.2 s.** That is 0.2 to 0.3 s more than
+at `838edc3` / `b5605ff`. L1 reads it as run-to-run noise; it is not isolated. `ce2accf` changes
+only what the status says, not when Relay starts, and the rest of the stack changed in the same
+run. I asked L1 what its step waits on, which decides whether an isolated run is needed.
+
 Relay's own status showed "canvas off" 0.1 to 0.3 s after CTD OBS reported it, in both cases.
 L1's e2e (ctd-live-server-pro #20, head `9a5c7ae`) now measures the late switch as well.
 
