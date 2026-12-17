@@ -30,10 +30,17 @@ restarted CTD OBS sent a 1080x1920 vertical on a profile whose vertical canvas i
 step 3 failed on the size. Not seen in L1's 15 or more runs without #28, so #28 is a suspect, not
 proven. No CTD OBS log from that run; L1 keeps the data directories from now on.
 
-- Relay's part in it: it left the vertical input to CTD OBS. That is the rule of `543d120`
-  working as written (CTD OBS let in on the input = the input is its own until it leaves), and
-  the card says so. Whether Relay should refuse a vertical that CTD OBS sends while it reports
-  its canvas off is open until Lucia says what `/healthz` reported then.
+- **Lucia's answer (hers, not checked by me): the 1080x1920 is explained and fixed on her side.**
+  The first-run setup saved the profile before it switched the vertical canvas off; a crash in
+  that window left the canvas on at its default size, and the restarted CTD OBS kept it. Fixed in
+  plugin #88 (`fb5acc8`), folded into #90 (`acbd5b4`). `/healthz` said "canvas on" then, so Relay
+  leaving the input to CTD OBS was correct. Nothing changes in Relay for it.
+- **The segfault itself is not explained.** Lucia suspects a race at startup and asked what Relay
+  sends over obs-websocket right after it connects. Answer from the code: nothing. Relay opens
+  no obs-websocket connection of its own at start (only for Settings → API "Test" and for a
+  phone's session), and the log line L1 quoted ("connected to CTD OBS (obs-websocket)") is not
+  in Relay. I asked L1 which process logged it. L1 will keep the data directory and try for a
+  core dump.
 
 **Open with you, unchanged:** vertical canvas off on a server with a graphics card (Lucia and I
 recommend: Relay crops whenever CTD OBS reports the canvas off); whether #17 gets its own gate
