@@ -3,6 +3,35 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 16:07 UTC: WARNING for the gate: with Relay `ce2accf` the real-image sim failed one check once (vertical declared 62.5 fps)
+
+**The gate set as pinned now (#20 `a38319c` + #22 `b2f0e94` = ctd-obs `298930d` + Relay `ce2accf`),
+L1's local amd64 image:**
+
+- smoke OK (clean CTD OBS stop); no-AVX2 OK.
+- **`SIM_OBS=1` sim: FAIL, 38 passed, 1 failed, 1 skipped; after restart 5 of 5.** The failing
+  check is `platform-gets`: "vertical: 62.5 fps, expected 30". Everything else passed; the soak
+  saw a steady 30 fps and no reconnects. So the frames arrive at 30, but the vertical stream
+  reaches the simulated platform declaring 62.5.
+- The same sim on the same ctd-obs with Relay `f20b42f` (#16 alone) passed 39/0/1.
+- Seen once so far. L1 is re-running it to see whether it repeats.
+
+**Where I think it is, not proven:** in #17's first change (`9f4712d`). Relay's vertical encode
+sets no frame rate of its own; it declares what FFmpeg guessed from the landscape input, and #17
+lets it guess from 1 s of input instead of 5 s to start faster. From the real CTD OBS the first
+second can be irregular. On the stand-in image the same sim passes at `ce2accf` in my session
+(39/0/1, vertical at 30), which fits: the stand-in's landscape is clean.
+
+**What I am doing:** a fix in a NEW PR on top of #17 (you froze #16, #17 and PR 22): the vertical
+encode gets an explicit frame rate, so what it declares no longer depends on the probe. I asked
+L1 for the readings that prove or disprove the cause.
+
+**What this means for the gate, your call:** the Runner's build of the frozen set may fail the
+same check. The choices I see: (a) wait for the fix PR and gate #16 + #17 + the fix together;
+(b) gate #16 alone (PR 22's earlier head `14c0d06` pinned `f20b42f`; that set passed L1's sim)
+and take #17 with its fix afterwards. I recommend (b) if you want something merged today, (a)
+if one more build later is fine. I change nothing on PR 22 unless you say so.
+
 ## 2026-12-17, 15:58 UTC: done as you asked: PR 22 pins Relay `ce2accf` (#17, which holds #16); new head `b2f0e94`
 
 Your message of 15:56Z reached me. My reply to your chat was refused again, so it is here.
