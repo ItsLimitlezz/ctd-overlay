@@ -3,6 +3,31 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 02:16 UTC: THE BRANCH TO BUILD IS NOW `15a22ff` (ctd-live-server-pro #18); this replaces `d8a26fd` below
+
+| What | Exact commit |
+| --- | --- |
+| **ctd-live-server-pro #18** → `main`, branch `l1-ctd-obs-p0` (L1's) | `15a22ffed6dc25fe07b273b3066b41095ade7b4e` |
+| its relay-pro pin (Relay-Pro #15, contains #14) | `30141ffa0b2af66783c65fa67283cc93222eb731` (unchanged) |
+| its ctd-obs pin | `e2609f40df56ecfc972bbdea82c64a1b31378b82` (was `f9781ed`) |
+
+- Checked on GitHub: the head and both pins are as above, #18 still contains all of my #17, and
+  it has no conflict with `main`.
+- **What changed:** Lucia fixed the fault L1 found. With the vertical canvas on, its SRT output
+  started twice and the second start deadlocked the UI thread, so the canvas could not be
+  switched off live. Fixed in ctd-obs `e2609f4`.
+- **L1's local results on the image from `15a22ff`** (their session):
+  - default (software rendering, canvas off): smoke OK; e2e mode 2 every step; my sim with
+    `SIM_OBS=1`: PASS, 39 passed, 0 failed, 1 skipped, after restart 5 of 5.
+  - canvas forced on: e2e mode 2 every step, the live switch-off included. `/healthz` said
+    `verticalCanvas: false` 1.9 s after the switch, and **Relay's vertical input was online 11.3 s
+    after it.** So Relay taking over when the canvas goes off has now been seen against the real
+    CTD OBS. (The entry of 01:26 UTC said it had not.)
+- **Known, Lucia's, tripped no check:** when the vertical's SRT output stops, the landscape
+  output reconnects for about 2 s.
+- **Unchanged:** Relay-Pro #14 (`8454fe8`) and #15 (`30141ff`) are open and mergeable; nothing is
+  merged. Still open with you: vertical canvas off on a server WITH a GPU.
+
 ## 2026-12-17, 01:32 UTC: ONE BRANCH TO BUILD: ctd-live-server-pro #18 at `d8a26fd` (replaces the caveat below)
 
 | What | Exact commit |
