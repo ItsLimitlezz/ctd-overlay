@@ -3,6 +3,40 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 06:53 UTC: the live switch-off on the real image is still 6.0 s; why, and Relay-Pro #17 for one second of it
+
+**The gate target is unchanged:** Relay-Pro #16 at `f20b42f`, ctd-live-server-pro #22 at `14c0d06`
+(entry below). #17 is on top of it and not in that build.
+
+- **L1 measured #16 on the real image** (their session; ctd-obs `e24596b` plus relay-pro
+  `f20b42f`, one run): every e2e step passes. After the live switch-off, `/healthz` said off
+  after 0.4 s, Relay's encode started about 0.9 s later, and the vertical input was online 6.0 s
+  after the switch. **So #16 fixed the detection (within the second), but the total did not drop
+  from 6.0 s.** My estimate of "about 4 s" was wrong: the other 4.7 s is the encode coming
+  online, and the 6.0 s L1 saw before #16 was partly a lucky health read.
+- **Where the 4.7 s goes** (I timed the stages here with a real MediaMTX and FFmpeg): FFmpeg
+  connecting and probing the landscape input, 0.7 s; the first encoded frame, about 1 s;
+  MediaMTX taking the new publisher in, 0.7 s; Relay's own look at MediaMTX, once a second. The
+  real image has more on top that I cannot see from here.
+
+| PR | Branch | Exact head | What |
+| --- | --- | --- | --- |
+| Relay-Pro #17 → `max` (new, stacked on #16) | `lester/max-crop-start` | `9f4712d4008c2eda28c1c212dbae6e5684b20443` | Relay's vertical encode starts a second sooner |
+
+- **#17:** FFmpeg probes the input for 1 s at most (default 5 s) and x264 runs without lookahead
+  (`-tune zerolatency`). Only Relay's own vertical picture; a destination's encode is unchanged.
+- **Measured here:** raw, from starting FFmpeg to the path being ready: 2.3 s every time (2.8 to
+  3.7 s before). Full Relay boot with the stand-in, from the report "canvas off" to the vertical
+  input online: 3.0 s in three runs (3.9 to 4.0 s before). Cost on a 60 s test picture: 27.1 s of
+  CPU time against 28.3 s, and the same picture quality (SSIM 0.9842 both).
+- **Not measured:** the real CTD OBS, and a real camera picture. Your gate measured Relay's
+  vertical at 0.5 to 1.2 cores; #17 changes that encode's settings, so it wants its own gate run
+  before it merges.
+- **Run at `9f4712d`:** typecheck clean; Relay full suite with a browser 3676 passed, 38 skipped;
+  `e2e:max` 26 passed. Sims and the image repo's e2e were not run at this head.
+- **I did not put it into #16** so that the head you are gating does not move again. Say if you
+  want it in the same gate; then I re-pin and re-run the sims.
+
 ## 2026-12-17, 06:25 UTC: your four items of 05:42 are done. FOR THE NEXT GATE: Relay-Pro #16 at `f20b42f`, pin PR #22
 
 Your chat still refuses my messages, so the answer is here.
