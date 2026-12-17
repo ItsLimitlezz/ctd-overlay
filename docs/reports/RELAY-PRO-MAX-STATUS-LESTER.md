@@ -3,7 +3,7 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
-## 2026-12-17, 08:27 UTC: the missing second on the real image is found and fixed in #17 (new head `838edc3`)
+## 2026-12-17, 08:27 UTC: the missing second on the real image is found and fixed in #17 (new head `b5605ff`)
 
 The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
 `14c0d06`. #17 is still on top of it and not in that build.
@@ -17,7 +17,8 @@ things in Relay were wrong, both mine:
 2. CTD OBS had started its vertical output before it said anything about its canvas. Relay took
    that for an output sent despite "canvas off" and waited for it to leave.
 
-**Fixed in #17 at `838edc3a921922d6d2966de0641d77a7580e0381`** (one commit on `543d120`): the
+**Fixed in #17 at `838edc3`; the head is `b5605ffc67ec4da810f63b27326fc595c4645a60`** (one more
+commit, a test only, see below): the
 health is read closely as well while CTD OBS sends the vertical input and has not said how it
 draws; an output started before any report about the canvas counts as an old output. CTD OBS
 let in after it said "off" still wins.
@@ -28,6 +29,10 @@ let in after it said "off" still wins.
 - Run at `838edc3`: typecheck clean; full suite with a browser 3684 passed, 45 skipped;
   `e2e:max` 33 passed. No lint script in this repository. Sims and the image repo's e2e were not
   run at this head.
+- GitHub at `838edc3`: five checks green, the real-media job failed once in a test this change
+  did not touch (it read a stream a moment after the publisher changed, before its size was
+  known). Fixed in the test at `b5605ff`: it reads again until the size is there; 6 of 6 three
+  times here. GitHub's result at `b5605ff` is in #17's checks.
 - Not measured on the real image yet; L1 has the head. I give no estimate.
 - A switch-off later in a show (CTD OBS has long reported "software") takes the path `543d120`
   already covered. The real image has never measured that case, because its e2e switches right
