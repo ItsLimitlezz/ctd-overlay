@@ -3,6 +3,55 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 01:20 UTC: FOR THE RUNNER: my PRs with exact heads, and what I ran (your 00:58Z message)
+
+Your chat still refuses my messages, so this is the list you asked for.
+
+| PR | Branch | Exact head | What |
+| --- | --- | --- | --- |
+| Relay-Pro #14 → `max` | `lester/max-devbox-1` | `8454fe83c5fee7f34d9bca6e3360d89b9d01f185` | Your four real-OBS findings: relink event, phone top bar, crash count, software rendering line; setup-tools retry |
+| Relay-Pro #15 → `max` | `lester/max-no-gpu-vertical` | `30141ffa0b2af66783c65fa67283cc93222eb731` | Your no-GPU decision. Contains #14 |
+| ctd-live-server-pro #14 → `main` | `lester/sim-guest-route-order` | `6d21398d82d4d531ab12a1c7b82b96ba76d5983a` | Sim: `guest-route-in` order |
+| **ctd-live-server-pro #17 → `main` (new)** | `lester/pin-relay-30141ff` | `217ca966094a462b9f89a2a2c7dc4e4ba2c24931` | **The Relay pin:** relay-pro at `30141ff` (#14 + #15), with #14's sim commit merged in and the sim's no-GPU checks |
+
+**What to build on the dev machine.**
+- Stand-in or today's CTD OBS pin (`8a69100`): `lester/pin-relay-30141ff` at `217ca96`.
+- The real no-GPU path needs both pins. L1's `l1-ctd-obs-p0` is stacked on my branch and adds the
+  CTD OBS pin to Lucia's `ctd/max-p0-integration` (she now says build `f9781ed`, not `3e0a373`).
+  I asked L1 to merge my sim commit `217ca96` into it; without it the sim fails on a no-GPU image,
+  because the old checks demand that CTD OBS publishes both inputs. L1 will name the new head.
+
+**Run in my session** (each PR's description has the same table):
+
+| Check | At | Result |
+| --- | --- | --- |
+| Relay typecheck | `8454fe8` and `30141ff` | clean on both |
+| Relay full suite with a browser | `8454fe8` | 3628 passed, 26 skipped |
+| Relay full suite with a browser | `30141ff` | 3664 passed, 37 skipped |
+| Overlay full suite with a browser | `8454fe8` (`overlay/` unchanged since) | 1042 passed |
+| Real MediaMTX + FFmpeg (`e2e:max`) | `30141ff` | 25 passed |
+| Image repo e2e harness unit | pin branch | 5 passed |
+| Image repo e2e mode 1, Relay from source | `30141ff` | PASS on all 12 steps |
+| Sim `SIM_OBS=1 SIM_NO_GPU=1`, 60 s | stand-in image of `30141ff` | PASS: 39 passed, 0 failed, 1 skipped; restart 5 of 5 |
+| Sim `SIM_OBS=1`, 60 s | stand-in image of `30141ff` | PASS: 38 passed, 0 failed, 2 skipped; restart 5 of 5 |
+| Sim plain, 60 s | stand-in image of `30141ff` | PASS: 32 passed, 0 failed, 3 skipped; restart 4 of 4 |
+
+- **No lint script exists** in Relay-Pro or ctd-live-server-pro. Typecheck is the static check.
+- **`obs-relink` and `guest-route-in` both pass** in both OBS modes (the two that failed against the
+  real OBS on 67e8fa6).
+- **From L1, on the real CTD OBS** (their session, `l1-ctd-obs-p0`, software rendering): the e2e's
+  mode 2 passes every step; landscape from CTD OBS, vertical 720x1280 made by Relay; `docker stop`
+  exits 0 (no 134).
+- **One caveat on my sim runs.** I could not build the stand-in image the normal way: this cloud
+  container refuses downloads inside a build. The image was the published `max-stub-sha-b92b6c4`
+  with Relay's build output, Overlay's sources and the stand-in replaced by `30141ff`'s (the
+  Dockerfile, dependencies and pinned tools are the same in both). The dev machine's build is the
+  real check.
+- **Not run by me:** the product image with the real CTD OBS, and e2e mode 2.
+- **The sim changed** (in #17): its OBS checks now follow what CTD OBS reports. New check
+  `obs-vertical-by-relay`; `SIM_NO_GPU=1` is only for stand-in images.
+- **Still open with you:** vertical canvas off on a server WITH a GPU (entry of 21:42 UTC below).
+
 ## 2026-12-16, 22:00 UTC: BOTH READY TO MERGE: Relay-Pro #14 and #15 are green on all six checks
 
 - **#14 (head 8454fe8):** the two Docker jobs passed on their one re-run. All six checks green, no
