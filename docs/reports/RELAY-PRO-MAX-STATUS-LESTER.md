@@ -23,20 +23,25 @@ plugin #90, canvas #28): 2.9 s in both cases, canvas off 6 of 6 passing with no 
 passing with a clean CTD OBS stop. The ctd-obs pin in #20 is still `e24596b`: #114 is not in one
 of Lucia's integration commits yet, and L1 moves the pin when it is.
 
-At #17's current head `ce2accf`, with canvas #28 at `70c2927` and Lucia's ctd-obs #114, #115 and
-plugin #90 (L1): first run **3.5 s** switched at once and **4.0 s** switched 10 s in; then three
-more switched at once: **3.2, 3.2 and 3.2 s.** Canvas off 3 of 3 passing, 6 of 6 smoke runs with
-a clean CTD OBS stop, no segfault in 11 starts and stops. So this head and stack measured 0.2 to
-1.0 s more than `838edc3` / `b5605ff` (2.9 to 3.0 s), and the cause is not isolated:
+**At #17's current head `ce2accf`** (L1, with Lucia's ctd-obs #114, #115 and plugin #90):
 
-- `ce2accf` changes only what the status says, not when Relay starts. But L1's step waits for
-  the status to say "running" as well as for the input, and "running" now comes later by design
-  (it used to be shown about half a second too early). Checked here in the full-boot test with
-  the stand-in: in 4 of 4 switch-offs "running" was already there at the sample where the input
-  became Relay's (0 ms gap). So I do not expect it to be the cause; the real image has not
-  shown that yet.
-- The rest of the stack changed in the same runs.
-- L1 is running the isolated build now (`ce2accf` with the earlier canvas commit, three runs).
+| Run | Switched at once | Switched 10 s in |
+| --- | --- | --- |
+| with canvas #28 at `70c2927`, first run | 3.5 s | 4.0 s |
+| same, three more | 3.2, 3.2, 3.2 s | not run |
+| isolated: with the earlier canvas commit `25df9d9` | 3.2, 3.0, 3.2 s | 2.9 s |
+
+So `ce2accf` measures the same as `838edc3` within 0.2 s, the canvas commit makes no difference,
+and the one 4.0 s was not seen again. Every product step passed in every run; canvas off 3 of 3;
+6 of 6 smoke runs with a clean CTD OBS stop; no segfault in 11 starts and stops. Checked here as
+well: the status says "running" at the same moment the input becomes Relay's (0 ms gap in 4 of
+4), so the status fix does not delay L1's timing step.
+
+**A flake in the e2e harness (L1's finding, not Relay's):** one run exited 1 after every step
+had passed, with "write after end" in `e2e/lib/util.mjs`: the log file is closed on the child's
+'exit' while its output can still arrive. About 1 run in 30, and it would turn a green gate red.
+The file is in L2's lane; I asked L1 to fix it in ctd-live-server-pro #20 as its own small
+commit and flag it for L2.
 
 Relay's own status showed "canvas off" 0.1 to 0.3 s after CTD OBS reported it, in both cases.
 L1's e2e (ctd-live-server-pro #20, head `9a5c7ae`) now measures the late switch as well.
