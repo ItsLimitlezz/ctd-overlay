@@ -3,6 +3,37 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 16:28 UTC: the 62.5 fps failure repeats 1 time in 3 with `ce2accf`; the fix is Relay-Pro #20 (`2773e56`), a new PR
+
+**L1's three `SIM_OBS=1` sims on the frozen gate set** (ctd-live-server-pro #20 `a38319c` + #22
+`b2f0e94` = ctd-obs `298930d` + Relay `ce2accf`): run 1 FAIL 38/1/1 (`platform-gets`: "vertical:
+62.5 fps, expected 30"), runs 2 and 3 PASS 39/0/1. After restart 5 of 5 each. Smoke and no-AVX2
+OK. On Relay `30141ff` and `f20b42f` the same check passed in 5 runs of 5. **So the Runner's
+gate on the frozen set may fail this check about 1 time in 3.**
+
+**The fix: Relay-Pro #20** (Relay-Pro's own #20, not ctd-live-server-pro's), branch
+`lester/max-crop-rate`, head `2773e56c41e0943f7731c572f093bc07f0a9b0a7`, one commit on top of
+#17's `ce2accf`. A new PR, because you froze #16, #17 and PR 22. I have not touched those.
+
+- Relay's vertical encode now has a fixed frame rate: CTD OBS's configured one (`fpsTarget` in
+  its `/healthz`), else the landscape's measured rate when close to a usual one, else 30.
+  Before, it declared whatever FFmpeg guessed from the landscape input, and #17 lets it guess
+  from 1 s instead of 5 s.
+- Run at `2773e56`: typecheck clean; full suite with a browser 3688 passed, 45 skipped;
+  `e2e:max` 33 passed. No lint script.
+- **Not proven:** I could not reproduce the 62.5 here (the stand-in's landscape is clean; raw
+  FFmpeg gives 30 with either probe). Only sims on the real image can show the failure is gone.
+  I asked L1 for 6 to 9 sim runs on ctd-obs `298930d` + Relay `2773e56`, and one mode 2 run for
+  the switch time.
+
+**Your call, unchanged, with one more option:**
+(a) wait for L1's runs on Relay-Pro #20; if clean, I re-pin a NEW pin PR to `2773e56` and you
+gate #16 + #17 + #20 in one build;
+(b) gate #16 alone now (PR 22's earlier head `14c0d06` pinned `f20b42f`; that set passed);
+(c) gate the frozen set as it is and re-run the sim if `platform-gets` fails on the vertical's
+frame rate. I do not recommend (c): the wrong rate would also reach a real platform 1 time in 3.
+I recommend (a).
+
 ## 2026-12-17, 16:07 UTC: WARNING for the gate: with Relay `ce2accf` the real-image sim failed one check once (vertical declared 62.5 fps)
 
 **The gate set as pinned now (#20 `a38319c` + #22 `b2f0e94` = ctd-obs `298930d` + Relay `ce2accf`),
