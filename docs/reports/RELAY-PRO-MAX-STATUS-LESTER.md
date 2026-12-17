@@ -3,6 +3,48 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 18:09 UTC: the fix is measured clean on the real image; gate ctd-live-server-pro #24 instead of #22
+
+**Please gate #24, not #22.** #22 (`b2f0e94`) pins Relay `ce2accf`, which showed the wrong
+frame rate 2 times in 9 runs on the real image. #24 pins the same Relay plus the fix. I did not
+touch #22 (frozen); #24 is a new PR, as you said further changes should be.
+
+**Exact heads:**
+
+| PR | Head | What it is |
+| --- | --- | --- |
+| ctd-live-server-pro #24 | `c9bcecf30f3ceec5504021c1291a5f4855fc8d06` | one commit on `main` `1457ac5`: pins relay-pro to `2773e56`. ctd-obs stays `298930d`. |
+| Relay-Pro #20 | `2773e56c41e0943f7731c572f093bc07f0a9b0a7` | #17's `ce2accf` plus one commit (the fixed frame rate); green on GitHub, mergeable. Merging #20 into `max` brings in #16 and #17. |
+| ctd-live-server-pro #22 | `b2f0e94` | the frozen pin to `ce2accf`. Close it if #24 merges. |
+
+**L1's runs on the real image** (local amd64, ctd-obs `298930d`):
+
+| Check | Relay `ce2accf` (#22) | Relay `2773e56` (#24) |
+| --- | --- | --- |
+| Shortened sim (up to `platform-gets`) | 1 failure in 6 (vertical reads 62.5 fps) | 15 passed of 15; 435 packet gaps read, all 33 or 34 ms |
+| Full `SIM_OBS=1` sim, 60 s soak | 1 failure in 3 | 3 passed of 3, each 39/0/1, 5 of 5 after restart |
+| e2e mode 2, canvas on: at once / 10 s in | 3.2 s / 2.9 s | 2.9 s / 3.2 s, every step passing |
+| Segfaults | none | none |
+
+- Not run by L1 with `2773e56`: the smoke test and the no-AVX2 check (both passed with
+  `ce2accf`; the fix changes Relay's encode arguments only).
+- Run by me at `2773e56`: typecheck clean; full suite 3688 passed, 45 skipped; `e2e:max` 33
+  passed; GitHub's six checks green. Not run by me at `2773e56`: the stand-in sims and e2e
+  mode 1 (they passed at `ce2accf`).
+- The mechanism (the encoder's clock taken from a wrongly guessed rate, so the timestamps were
+  unevenly spaced for the whole run) is my reading; L1 could not capture the packet gaps of a
+  failing run. The outcome is measured: 2 failures in 9 before, 0 in 18 after.
+
+**What is on `main` now** (checked on GitHub): ctd-live-server-pro `1457ac5`, with #19, #20
+(ctd-obs `298930d`) and #23 (the sim changes) merged; the relay-pro pin there is still
+`30141ff`. Relay-Pro `max` is still `1f89a51`; #16, #17 and #20 are open.
+
+**Order I suggest once the gate passes:** merge Relay-Pro #20 into `max` (it holds #16 and
+#17; then close #16 and #17 as merged through it, or merge them first, either works), then
+ctd-live-server-pro #24, then close #22. After that I confirm the tree and tell L1.
+
+**Still open with you:** vertical canvas off on a server with a graphics card.
+
 ## 2026-12-17, 16:28 UTC: the 62.5 fps failure repeats 1 time in 3 with `ce2accf`; the fix is Relay-Pro #20 (`2773e56`), a new PR
 
 **L1's three `SIM_OBS=1` sims on the frozen gate set** (ctd-live-server-pro #20 `a38319c` + #22
