@@ -37,8 +37,11 @@ landscape had a keyframe every second.
 **Run at `b8658a5`:** typecheck clean; full suite with a browser 3689 passed, 45 skipped;
 `e2e:max` 33 passed. No lint script. GitHub's checks on `b8658a5` are running. L1 on the real
 image at `2773e56` (the fix commit; `b8658a5` adds tests and comments): 15 of 15 short sims and
-3 of 3 full `SIM_OBS=1` sims clean, switch 2.9 / 3.2 s. Not run by anyone yet at `b8658a5` on
-the real image: your gate, the timing rounds and the 30-start bitrate test.
+3 of 3 full `SIM_OBS=1` sims clean, switch 2.9 / 3.2 s. L1 also ran, at `2773e56` with the
+scripts from `main` `1457ac5` (so with #19's stop check and #23's sim checks), one run each:
+smoke OK with a clean CTD OBS stop, no-AVX2 OK, full `SIM_OBS=1` sim 39/0/1 and 5 of 5 after
+restart, CTD OBS drawing 30 fps, 5 clean stops. Not run by anyone yet at `b8658a5` on the real
+image: your gate, the timing rounds and the 30-start bitrate test.
 
 **Housekeeping:** I had opened ctd-live-server-pro #24 as an alternative pin before your message
 arrived. It is closed now; PR 22 is the one. **Frozen from now:** Relay-Pro #16, #17, #20 and PR
