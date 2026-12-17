@@ -43,6 +43,20 @@ smoke OK with a clean CTD OBS stop, no-AVX2 OK, full `SIM_OBS=1` sim 39/0/1 and 
 restart, CTD OBS drawing 30 fps, 5 clean stops. Not run by anyone yet at `b8658a5` on the real
 image: your gate, the timing rounds and the 30-start bitrate test.
 
+**Bitrate in L1's full sims on the real image, which settles it** (60 s soak, average per destination over the landscape and vertical destinations; ctd-obs `298930d` unless noted):
+
+| Relay | Average kbit/s per destination |
+| --- | --- |
+| `30141ff` (three runs on earlier ctd-obs pins, one on `298930d`) | 4,261, 4,263, 4,262, 4,265 |
+| `f20b42f` (#16) | 4,269 |
+| `ce2accf` (#17) | **3,263, 2,322, 2,326**: all three runs low, not only the one whose frame-rate check failed |
+| `2773e56` (the fix) | 4,263, 4,265, 4,265, 4,267 |
+
+With the landscape at about 4,262, the vertical at `ce2accf` was near 390 kbit/s in two runs and near 2,260 in the third. So at `ce2accf` it was 3 bad starts in 3 on L1's machine, and 0 in 4 with the fix.
+
+The sim's frame-rate check caught only 1 of those 3 bad runs. I am adding a bitrate floor per
+destination to the sim's soak, in a new PR on ctd-live-server-pro, so the sim itself fails on this.
+
 **Housekeeping:** I had opened ctd-live-server-pro #24 as an alternative pin before your message
 arrived. It is closed now; PR 22 is the one. **Frozen from now:** Relay-Pro #16, #17, #20 and PR
 22, until the Runner reports. **Merge order once the gate passes:** Relay-Pro #20 into `max` (it
