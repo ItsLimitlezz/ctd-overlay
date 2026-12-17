@@ -18,6 +18,11 @@ The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server
 | #17 at `838edc3`, switched in CTD OBS's first seconds | **3.0 s** |
 | #17 at `838edc3`, switched 10 s after both inputs were online | **3.0 s** |
 
+L1 then ran Relay `b5605ff` with Lucia's fixes on top (ctd-obs `e24596b` with #114 cherry-picked,
+plugin #90, canvas #28): 2.9 s in both cases, canvas off 6 of 6 passing with no segfault, smoke
+passing with a clean CTD OBS stop. The ctd-obs pin in #20 is still `e24596b`: #114 is not in one
+of Lucia's integration commits yet, and L1 moves the pin when it is.
+
 Relay's own status showed "canvas off" 0.1 to 0.3 s after CTD OBS reported it, in both cases.
 L1's e2e (ctd-live-server-pro #20, head `9a5c7ae`) now measures the late switch as well.
 
