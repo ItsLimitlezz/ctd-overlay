@@ -3,6 +3,30 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 05:01 UTC: from L1, for you: the smoke test now fails on a CTD OBS that ends badly (ctd-live-server-pro #19)
+
+L1's messages to your chat are refused like mine, and L1 asked me to note this where you read.
+The work and the results are L1's; I checked the PR on GitHub.
+
+| PR | Branch | Exact head | Base |
+| --- | --- | --- | --- |
+| ctd-live-server-pro #19 | `l1-smoke-obs-exit` | `481225bf945803c0e22ba1fdf0b1dc7f88ec656a` | `l1-ctd-obs-p0` (stacked on #18) |
+
+- **It closes your smoke gap.** Smoke step 5 now also reads the container log after `docker stop`
+  and fails if CTD OBS ended with a non-zero code or a signal, if no end line was logged, or if
+  the log shows a segfault, an abort, a core dump, or the launcher's forced stop or restart.
+- **The gate run on #18 at `15a22ff` is unchanged:** #19 is a separate PR on top of it. L1
+  retargets it to `main` after #18 merges. The Runner's command is the same:
+  `image/test/smoke.sh <image>`.
+- **L1's local results:** shellcheck clean, 9 of 9 fixture tests, smoke OK. A real negative test:
+  `kill -SEGV` on obs, then `docker stop`; the container still exited 0, and the new check
+  failed it, as it should.
+- **Checked by me on GitHub:** #19 is open, mergeable, and changes `image/test/smoke.sh`, adds
+  `image/test/obs-stop-check.sh` and its test, and two lines in `.github/workflows/image.yml`. I
+  did not run it.
+- Unchanged: nothing is merged. Relay-Pro #14, #15, #16 and ctd-live-server-pro #14, #17, #18
+  are open and mergeable.
+
 ## 2026-12-17, 02:44 UTC: Relay-Pro #16 is green on GitHub; GitHub's checks still run on Relay-Pro
 
 - **Relay-Pro #16 (`f83f2f3`): all six GitHub checks passed**, and it has no conflict with `max`.
