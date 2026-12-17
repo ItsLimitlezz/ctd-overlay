@@ -15,9 +15,9 @@ vertical starts in 90, the 720p camera soak passing, the vertical back in 3 to 4
 | PR | Head | What it is |
 | --- | --- | --- |
 | Relay-Pro #22 | `3c16cdc8768baa5ce2d96fdf498bebf7cde56539` | text only, one commit on `max` `5586b00` |
-| ctd-live-server-pro #25 | `06c0d1e1ad2bbf066f6dd401dd0aef79611d9c2a` | image name `relay-max`, entrypoint `relay-max-entrypoint`, local tags, labels, docs; pins Relay to `3c16cdc`; one commit on `main` `04af385` |
+| ctd-live-server-pro #25 | `310b2ded97debd5741b222136d2a8c03dbc6dfaf` | image name `relay-max`, entrypoint `relay-max-entrypoint`, local tags, labels, docs; pins Relay to `3c16cdc` and ctd-obs to `9b2d03c` (Lucia's rename, ctd-obs #118); two commits on `main` `04af385` |
 
-Merge order: Relay-Pro #22, then ctd-live-server-pro #25. Each PR's description has what
+Merge order: Relay-Pro #22 and ctd-obs #118, then ctd-live-server-pro #25. One gate run on #25's head covers the rename on all three sides. Each PR's description has what
 changes, what stays on purpose, and what I ran. Not run by me: the image build, smoke, no-AVX2,
 the sims and e2e mode 2 (my container cannot build the image).
 
@@ -33,9 +33,10 @@ the sims and e2e mode 2 (my container cannot build the image).
 my session on `main` `1457ac5`). Your gate has its own bitrate check now; say if you still want
 this one in the sim and I open it as a PR.
 
-**Item O, the screen list:** Relay-Pro #23 (draft, head `5c55198`, one new file
-`docs/relay-pro/ONE-APP.md`, stacked on #22). Relay's side is complete; Lucia's side comes into
-the same file. Its description has four points that need your word.
+**Item O, the screen list:** Relay-Pro #23, ready for your approval (head `13484b0`, one new
+file `docs/relay-pro/ONE-APP.md`, stacked on #22). Both sides are in it: Relay's, and Lucia's
+tables copied from the hub with where each moved thing lands in Relay, plus the four calls the
+engine gives Relay. Its description has seven points that need your word.
 
 **Item C, the design:** posted as a comment on Relay-Pro #22, six lines and two questions for
 you. I start C after your answer and after R is merged.
