@@ -35,7 +35,7 @@ landscape had a keyframe every second.
 | encode as at `b8658a5`, 14 starts | 0 (8 of the 14 probes found no keyframe) | 3,293 to 3,858 kbit/s |
 
 **Run at `b8658a5`:** typecheck clean; full suite with a browser 3689 passed, 45 skipped;
-`e2e:max` 33 passed. No lint script. GitHub's checks on `b8658a5` are running. L1 on the real
+`e2e:max` 33 passed. No lint script. GitHub's six checks on `b8658a5` are green; Relay-Pro #20 is mergeable. L1 on the real
 image at `2773e56` (the fix commit; `b8658a5` adds tests and comments): 15 of 15 short sims and
 3 of 3 full `SIM_OBS=1` sims clean, switch 2.9 / 3.2 s. L1 also ran, at `2773e56` with the
 scripts from `main` `1457ac5` (so with #19's stop check and #23's sim checks), one run each:
