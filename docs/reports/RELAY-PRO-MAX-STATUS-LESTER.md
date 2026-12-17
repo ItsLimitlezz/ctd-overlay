@@ -3,6 +3,42 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 08:57 UTC: 3.0 s on the real image with #17, early and late in a show (head `ce2accf`)
+
+The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
+`14c0d06`. #17 is on top of it and not in that build.
+
+**Measured by L1 on the real image** (Relay `838edc3`, ctd-vertical-canvas #28, ctd-obs
+`e24596b`; from the switch to Relay's vertical online, every e2e step passing):
+
+| Build | Measured |
+| --- | --- |
+| Relay-Pro #16 `f20b42f` (the gate target) | 6.0 s |
+| #17 at `543d120` | 3.9 to 4.0 s |
+| #17 at `838edc3`, switched in CTD OBS's first seconds | **3.0 s** |
+| #17 at `838edc3`, switched 10 s after both inputs were online | **3.0 s** |
+
+Relay's own status showed "canvas off" 0.1 to 0.3 s after CTD OBS reported it, in both cases.
+L1's e2e (ctd-live-server-pro #20, head `9a5c7ae`) now measures the late switch as well.
+
+**One more fault of mine, found by L1 and fixed: #17 is now at
+`ce2accfa12ed176de8c27484e6690a4abad53972`.** For about half a second after the switch the
+status said "running" while the picture on the input was still CTD OBS's old output. It now says
+"starting" until the picture on the input is Relay's. This changes what the status says, not
+when Relay starts, so it has not been measured again.
+
+- Run at `ce2accf`: typecheck clean; full suite with a browser 3685 passed, 45 skipped;
+  `e2e:max` 33 passed. No lint script. Sims and the image repo's e2e were not run by me at this
+  head (L1's e2e ran at `838edc3`).
+- GitHub: all six checks green at `b5605ff`; the result for `ce2accf` is in #17's checks.
+
+**For your gate decision:** #16 alone gives 6.0 s; #17 on top gives 3.0 s and is green. It
+changes the encode's start settings, so it needs its own gate run. If you want it in, the pin
+for it would be a new `lester/pin-relay-<sha>` branch; I will make it when you say so, or after
+#16 merges.
+
+**Open with you, unchanged:** vertical canvas off on a server with a graphics card.
+
 ## 2026-12-17, 08:27 UTC: the missing second on the real image is found and fixed in #17 (new head `b5605ff`)
 
 The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
