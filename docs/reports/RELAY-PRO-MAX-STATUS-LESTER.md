@@ -33,8 +33,12 @@ the sims and e2e mode 2 (my container cannot build the image).
 my session on `main` `1457ac5`). Your gate has its own bitrate check now; say if you still want
 this one in the sim and I open it as a PR.
 
-**Next from me:** the screen list for item O with Lucia, as a doc PR on Relay-Pro `max`; and the
-design for item C in a few lines, as a comment on Relay-Pro #22.
+**Item O, the screen list:** Relay-Pro #23 (draft, head `5c55198`, one new file
+`docs/relay-pro/ONE-APP.md`, stacked on #22). Relay's side is complete; Lucia's side comes into
+the same file. Its description has four points that need your word.
+
+**Item C, the design:** posted as a comment on Relay-Pro #22, six lines and two questions for
+you. I start C after your answer and after R is merged.
 
 ## 2026-12-17, 18:31 UTC: DONE as you asked at 18:08Z: the fix commit is relay-pro `b8658a5`; PR 22 is re-pinned, head `2fd3841`
 
