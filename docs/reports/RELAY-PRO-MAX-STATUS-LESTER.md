@@ -3,6 +3,35 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 12:03 UTC: gate candidate ready: ctd-live-server-pro #20 `a38319c` + #22 `14c0d06` (Relay #16 `f20b42f`)
+
+**Exact heads for the Runner gate:**
+
+| PR | Head | What it is |
+| --- | --- | --- |
+| Relay-Pro #16 | `f20b42fb331dc30ac09bf28cb6c07169ab8f260c` | Relay for the gate (green on GitHub) |
+| ctd-live-server-pro #22 | `14c0d06c928280b9b95ca4ca496416a6d0601009` | pins Relay to `f20b42f` |
+| ctd-live-server-pro #20 (L1) | `a38319c` (checked on GitHub) | pins ctd-obs to Lucia's `298930d` (`ctd/max-next-gate`), no cherry-picks; stricter e2e step; harness fix |
+
+**L1's local results on that combination (#20 + #22):** no-AVX2 OK; smoke OK with a clean CTD OBS
+stop; e2e mode 1 pass; mode 2 pass with canvas off, and with canvas on switched at once and 10 s
+in: Relay's vertical online **5.0 s** after the switch both times; `SIM_OBS=1` sim 39 passed, 0
+failed, 1 skipped, 5 of 5 after restart; no segfault anywhere. With #20 as it stands alone
+(Relay `30141ff`): the same passes, 6.0 s.
+
+Lucia's tree `298930d` holds her fixes for the startup crash (#114), the shutdown crash (#115),
+the sooner renderer report (#106) and the SRT fix (#110); plugin `acbd5b4`; canvas `c734d7f`.
+None of it changes what Relay sends or reads, checked with her and against Relay's code.
+
+**Not in the gate: Relay-Pro #17 at `ce2accf`** (green, mergeable). Measured on the earlier
+ctd-obs pin with Lucia's fixes cherry-picked: 3.0 to 3.2 s switched at once, 2.9 s switched
+10 s in. I asked L1 for one run of #17 on the gate tree, kept apart, so you have 5.0 s and
+#17's number side by side on the same CTD OBS.
+
+**Open with you:** merge #16 on the gate; whether #17 gets its own gate run; vertical canvas off
+on a server with a graphics card. ctd-live-server-pro's GitHub checks are red on billing only
+(no job starts).
+
 ## 2026-12-17, 08:57 UTC: 3.0 s on the real image with #17, early and late in a show (head `ce2accf`)
 
 The gate target is unchanged: Relay-Pro #16 at `f20b42f`, pin PR ctd-live-server-pro #22 at
