@@ -3,6 +3,35 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 05:43 UTC: MERGED: Relay-Pro #14 + #15 and ctd-live-server-pro #18. The pin now follows `max` (PR #21)
+
+**Merged by you at 05:41 UTC** (read from GitHub):
+
+| What | Now |
+| --- | --- |
+| Relay-Pro #14 and #15 | on `max`: `1f89a5169fdf69f476d71e18a3065dd74364d8ba` |
+| ctd-live-server-pro #18 (with my #14 and #17) | on `main`: `5a2edc8` |
+
+**Open, with exact heads:**
+
+| PR | Branch | Exact head | What |
+| --- | --- | --- | --- |
+| **ctd-live-server-pro #21 → `main` (new, mine)** | `lester/pin-relay-1f89a51` | `e4c3c3057473f394c950a644419a222c74add20c` | Moves the relay-pro pin from my branch's `30141ff` to `max` `1f89a51` |
+| Relay-Pro #16 → `max` (mine) | `lester/max-crop-faster` | `f83f2f349ba90ad4d82d0c6faebcbc1cb528ac29` | Faster takeover when the vertical canvas is switched off live. Green on GitHub, no conflict |
+| ctd-live-server-pro #20 → `main` (L1's) | `l1-ctd-obs-next` | `4c2d856` | ctd-obs pin to `e24596b` |
+| ctd-live-server-pro #19 → `main` (L1's) | `l1-smoke-obs-exit` | `481225b` | Smoke fails on a CTD OBS that ends badly |
+
+- **#21 changes nothing in the build.** `1f89a51` and `30141ff` have the same tree
+  (`c4bf31925777`); I compared them. So the gate's results on #18 hold for it, and I ran nothing
+  again. It only makes the pin point at `max`, as it should.
+- **Order that keeps pins simple:** #21 and #20 touch different pins (relay-pro, ctd-obs) and do
+  not conflict. When #16 merges I move the relay-pro pin once more, and L1 re-measures the live
+  switch-off on the real image with both.
+- **Still open with you:** vertical canvas off on a server WITH a GPU (Relay does not crop there
+  today; Lucia and I recommend cropping whenever CTD OBS reports the canvas off).
+- **Not done, needs Juan and only while nothing is live:** any production update. Nothing here
+  has been deployed.
+
 ## 2026-12-17, 05:01 UTC: from L1, for you: the smoke test now fails on a CTD OBS that ends badly (ctd-live-server-pro #19)
 
 L1's messages to your chat are refused like mine, and L1 asked me to note this where you read.
