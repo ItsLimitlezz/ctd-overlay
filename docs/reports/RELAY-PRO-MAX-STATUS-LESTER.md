@@ -41,7 +41,10 @@ well: the status says "running" at the same moment the input becomes Relay's (0 
 had passed, with "write after end" in `e2e/lib/util.mjs`: the log file is closed on the child's
 'exit' while its output can still arrive. About 1 run in 30, and it would turn a green gate red.
 The file is in L2's lane; I asked L1 to fix it in ctd-live-server-pro #20 as its own small
-commit and flag it for L2.
+commit and flag it for L2. **Done: #20 is at `e1773ea`** (checked on GitHub). The log file is now
+closed when the child's output has ended, with a test that fails on the old code; L1 reports the
+harness tests 6 of 6 and both e2e modes passing. #20 still pins ctd-obs `e24596b` and Relay
+`30141ff`.
 
 Relay's own status showed "canvas off" 0.1 to 0.3 s after CTD OBS reported it, in both cases.
 L1's e2e (ctd-live-server-pro #20, head `9a5c7ae`) now measures the late switch as well.
