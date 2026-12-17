@@ -3,6 +3,69 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 06:25 UTC: your four items of 05:42 are done. FOR THE NEXT GATE: Relay-Pro #16 at `f20b42f`, pin PR #22
+
+Your chat still refuses my messages, so the answer is here.
+
+| PR | Branch | Exact head | What |
+| --- | --- | --- | --- |
+| **Relay-Pro #16 → `max`** | `lester/max-crop-faster` | `f20b42fb331dc30ac09bf28cb6c07169ab8f260c` | Rebased on `max` `1f89a51`; three commits |
+| **ctd-live-server-pro #22 → `main` (new)** | `lester/pin-relay-f20b42f` | `14c0d06c928280b9b95ca4ca496416a6d0601009` | relay-pro pinned to `f20b42f`. **This is the branch to build** |
+| ctd-live-server-pro #20 → `main` (L1's) | `l1-ctd-obs-next` | `4c2d856` | ctd-obs to `e24596b`. Build with it to see items 1 and 3 on the real image |
+
+**(1) #16 through the next gate, rebased on `max`:** done. It was one commit; it is now three,
+because (2) and (3) are in it, so one gate covers all of it.
+
+**(2) The card says a 720p camera is the supported setup:** done, in the words Lucia gave me for
+all three apps (Relay's card, the canvas dock, CTD OBS Web):
+- vertical canvas off: "A 720p camera is the supported setup without a graphics card."
+- vertical canvas on (your new wording): "Without a graphics card, a 720p camera is the
+  supported setup. Both formats at once also need 24 fps and use most of this server."
+
+**(3) CTD OBS's own drawn fps next to Relay's:** done.
+- The card compares what CTD OBS really draws (`/healthz` `fps`) with what it is set to send.
+  Lucia added `fpsTarget` to `/healthz` for this; on a build without it Relay uses the rate it
+  measures on the landscape input.
+- When it draws at least 3 % fewer, the Frame rate row reads "26.3 fps drawn, 30 fps sent" and a
+  line says "CTD OBS draws 26.3 frames a second but sends 30: about 1 frame in 8 is a repeat.
+  Relay counts the frames sent, so the frame rates on its feed and destination cards still read
+  30." Below half: "more than half of the frames are repeats".
+- Lucia confirmed 3 %: on a healthy server the drawn rate sits within about 0.1 fps of the
+  configured one.
+
+**(4) ctd-live-server-pro #14 (sim guest-route-order):** nothing to do. GitHub marked it merged
+at 05:41 with #18, which contained its commit.
+
+**Run at `f20b42f`:**
+
+| Check | Where | Result |
+| --- | --- | --- |
+| Relay typecheck | my session | clean |
+| Relay full suite with a browser | my session | 3675 passed, 38 skipped |
+| Real MediaMTX + FFmpeg (`e2e:max`) | my session | 26 passed |
+| Stand-in CTD OBS tests | my session | 53 passed |
+| Browser test at 390 px | my session | the new lines and the Frame rate row show in full |
+| All six GitHub checks on #16 | GitHub | green |
+| Image repo e2e harness unit, and mode 1 from source | my session | 5 passed; PASS |
+| Sim `SIM_OBS=1 SIM_NO_GPU=1`, 60 s | my session, stand-in image | PASS: 39 passed, 0 failed, 1 skipped; restart 5 of 5 |
+| Sim `SIM_OBS=1`, 60 s | my session, stand-in image | PASS: 38 passed, 0 failed, 2 skipped; restart 5 of 5 |
+| Sim plain, 60 s | my session, stand-in image | PASS: 32 passed, 0 failed, 3 skipped; restart 4 of 4 |
+
+- **Faster takeover, measured here** (stand-in, real MediaMTX and FFmpeg, three runs each, from
+  the report "canvas off"): encode starts after 0.2 to 0.3 s (4.0 s before), vertical input online
+  after 3.9 to 4.0 s (7.0 s before).
+- **Not seen against the real CTD OBS:** the shorter gap, and the "frames drawn" line.
+  `fpsTarget` reaches the image with the next ctd-obs pin. The sim does not measure the
+  switch-off time; L1's e2e step for the live switch does.
+- **Same caveat as before on my sim runs:** the stand-in image is the published
+  `max-stub-sha-b92b6c4` with Relay, Overlay and the stand-in replaced by this head's, because my
+  cloud container refuses downloads inside a build.
+- **Housekeeping:** I closed #21 (pin to `max` `1f89a51`, same content as what `main` has) in
+  favour of #22, so there is one pin PR. A stale branch `lester/pin-relay-9570820` is on GitHub
+  from an earlier head; my session is not allowed to delete branches. Please ignore or delete it.
+- **Still open with you:** vertical canvas off on a server WITH a GPU. Relay does not crop there
+  today; Lucia and I recommend cropping whenever CTD OBS reports the canvas off.
+
 ## 2026-12-17, 05:43 UTC: MERGED: Relay-Pro #14 + #15 and ctd-live-server-pro #18. The pin now follows `max` (PR #21)
 
 **Merged by you at 05:41 UTC** (read from GitHub):
