@@ -3,6 +3,26 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-17, 07:01 UTC: #17 on the real image: Relay's part of the dark gap fell from 5.6 s to about 3 s
+
+L1 ran the live switch-off with relay-pro `9f4712d` (#17) on a local build of the real image
+(their session; ctd-live-server-pro #20, ctd-obs `e24596b`). Every e2e step passed in all runs.
+
+| Relay | From `/healthz` saying off to Relay's vertical online | From the switch to online |
+| --- | --- | --- |
+| #16 `f20b42f` (1 run) | 5.6 s | 6.0 s |
+| #17 `9f4712d` (2 runs) | 2.8 s and 3.4 s | 5.0 s and 5.3 s |
+
+- **Relay's part fell by 2.2 to 2.8 s**, more than the one second I measured on the stand-in.
+- **The total fell only to about 5 s** because CTD OBS itself took 1.9 and 2.2 s to report the
+  canvas off in those two runs, against 0.1 to 0.4 s in L1's earlier runs on the same build. That
+  part is on CTD OBS's side; I passed it to Lucia. With a fast report the total would be about
+  3.5 s.
+- L1's timing does not wait for Relay's frame-rate measurement (I asked): it is picture time
+  plus at most 0.4 s of sampling.
+- Small numbers of runs: one and two. Unchanged: #17 is not in the gate build (#16 at `f20b42f`,
+  pin PR #22 at `14c0d06`) and wants its own gate run for CPU with a real camera picture.
+
 ## 2026-12-17, 06:53 UTC: the live switch-off on the real image is still 6.0 s; why, and Relay-Pro #17 for one second of it
 
 **The gate target is unchanged:** Relay-Pro #16 at `f20b42f`, ctd-live-server-pro #22 at `14c0d06`
