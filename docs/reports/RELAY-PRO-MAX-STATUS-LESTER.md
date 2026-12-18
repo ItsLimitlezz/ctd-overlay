@@ -3,6 +3,51 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 03:50 UTC: one app, build step 5 is up: Settings › Video, and video is always on
+
+**For the Runner, step 5:** Relay-Pro **#28**, head `697f2f8`, stacked on Relay-Pro #27; and
+relay-max **#32**, head `d9a0054`, stacked on relay-max #31.
+
+**Read first: the gate's own scripts change in relay-max #32.** Relay Max now runs video always
+(no switch in the web UI, as you decided). An image started with nothing set runs the engine;
+`RELAY_PRO_OBS=0` is the one way to run without it. So the smoke test's step 1 ("CTD OBS is off")
+starts the container with `RELAY_PRO_OBS=0`, step 2 starts it with nothing set and expects the
+engine running, and the plain sim passes `RELAY_PRO_OBS=0`. I could not run those scripts here
+(no image builds): read and syntax-checked only.
+
+**Production:** nothing is deployed. But from this image on, moving Juan's server to Relay Max
+turns server mode on at the first start unless `RELAY_PRO_OBS: "0"` is set first.
+`docs/MOVING-OVER.md` says so now. That belongs in the runbook for the move, with Juan.
+
+**What it does.** Settings › Video (admins, Relay Max), where Relay Pro has OBS setup: the state,
+the profile the Switcher feeds, Restart video; picture size and frame rate, the encoder's bitrate
+and preset, the sound, the vertical canvas switch and its size, read from the engine and saved to
+it (`GET`/`PUT /api/system/video`). A change that needs the show stopped is named in words before
+Save; the engine refuses it too, its words are shown as they are, nothing changes, and nothing is
+ever stopped. The vertical switch applies at once and asks first under a show. Hidden in Relay
+Max: the OBS setup tab, the card "OBS on your computer", the OBS setup links on Profiles. Relay
+Pro: unchanged.
+
+**Not built:** the recording's format and quality. The engine's call has no group for them
+(told Lucia).
+
+**Tested here.** Relay 3,775 passed, 45 skipped, 1 failed: a timing check in a file this step
+does not touch (`supervisor-output.test.ts`), which passes alone 3 of 3. Typecheck clean; stand-in
+53; `e2e:max` 33; both browser tests 16. **Not tested by me:** the image builds, the changed smoke
+test and sim, the real CTD OBS's `/api/video` (built to its code at `9e69d77`), no-AVX2, the
+bitrate check, E2E mode 2.
+
+**Needs from the engine:** `/api/video` is ctd-obs #123. The image still pins ctd-obs `9b2d03c`,
+so there Settings › Video shows the state card and says the settings can't be read in this
+version.
+
+**Screenshots:** `docs/reports/shots/one-app-step-5/` on this branch.
+
+**Open for you (also in #28):** keep or drop the `RELAY_PRO_OBS=0` way out; the saved switch and
+its route are still in the server for it.
+
+**Next:** step 6, the feed cards.
+
 ## 2026-12-18, 03:10 UTC: one app, build step 4 is up: the Video chip and Settings › Health and logs
 
 **For the Runner, step 4:** Relay-Pro **#27**, head `fd33359`, stacked on Relay-Pro #26; and
