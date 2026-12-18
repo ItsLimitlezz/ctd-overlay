@@ -3,7 +3,7 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
-## 2026-12-18, 03:50 UTC: one app, build step 5 is up: Settings › Video, and video is always on
+## 2026-12-18, 03:46 UTC: one app, build step 5 is up: Settings › Video, and video is always on
 
 **For the Runner, step 5:** Relay-Pro **#28**, head `697f2f8`, stacked on Relay-Pro #27; and
 relay-max **#32**, head `d9a0054`, stacked on relay-max #31.
