@@ -3,6 +3,41 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 03:10 UTC: one app, build step 4 is up: the Video chip and Settings › Health and logs
+
+**For the Runner, step 4:** Relay-Pro **#27**, head `fd33359`, stacked on Relay-Pro #26; and
+relay-max **#31**, head `dc6b26e`, stacked on relay-max #30 (the pin, and two guide rows).
+
+**What it does.** The Video chip is in Relay's header on every page (Running, Starting,
+Restarting, Stopped, Problem); for an admin it opens the new tab Settings › Health and logs, which
+has the Video card that was on the dashboard, with the engine's new numbers, and the logs: Relay's
+own or video's, masked by the server. The dashboard has no card for the engine. The landscape feed
+card says when fewer frames are drawn than sent. Relay Pro: unchanged (no chip, no tab, no request
+for the logs; the log route is 404 there).
+
+**Your masking test** is `system-logs.test.ts`: a fake key and a fake public address written into
+both logs, neither comes back.
+
+**Needs from the engine:** the new numbers and the video log come from ctd-obs #120. The image
+still pins ctd-obs `9b2d03c`, so there those rows show a dash and the Video log says "This version
+of video has no log to read here." They fill in when the ctd-obs pin moves.
+
+**Review findings carried in this step:** `/obs` is the Switcher's address in lower case only
+(found on Relay-Pro #26); the guides name "Video is not answering" (found on relay-max #30).
+
+**Tested here.** Relay 3,749 passed and 45 skipped, typecheck clean; after three last small edits:
+typecheck, the files they touch, the stand-in's tests (53), `e2e:max` (33) and both browser tests
+(15), all passing. **Not tested by me:** the image builds, the real CTD OBS's numbers and log
+call (built to its code at `9e69d77`, tested against the stand-in), no-AVX2, the bitrate check,
+E2E mode 2.
+
+**Screenshots:** `docs/reports/shots/one-app-step-4/` on this branch.
+
+**Open for you (also in #27):** should operators get a read-only health view (the chip has no page
+behind it for them); the log lines keep the engine's own name.
+
+**Next:** step 5, Settings › Video.
+
 ## 2026-12-18, 02:40 UTC: one app, build step 3 is up: Relay's own page at /obs/; and a pin for Lucia
 
 **For the Runner, step 3:** Relay-Pro **#26** (the pull request, not relay-max's), head `db5cbc6`,
