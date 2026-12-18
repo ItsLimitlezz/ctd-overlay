@@ -3,6 +3,31 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 04:05 UTC: one app, build step 6 is up: the feed cards say where their picture comes from
+
+**For the Runner, step 6:** Relay-Pro **#29**, head `143a73f`, stacked on Relay-Pro #28; and
+relay-max **#33**, head `068d625`, stacked on relay-max #32 (the pin and three guide lines; no
+script of the gate changes).
+
+**What it does.** On the profile the Switcher feeds, each input card has a source line: "From the
+Switcher.", or "Made by Relay from the landscape picture (no graphics card)." with what it waits
+for or why it fails. The line "Linked to the Switcher…" with Unlink / Link is gone. An offline
+card says what it waits for. The Video card of Health and logs no longer lists the outputs or the
+no-graphics-card notes. A refused guest route no longer says Unlink. Relay Pro: unchanged.
+
+**One thing kept that the screen list does not have (say if it should go):** an input that was
+already unlinked says so, with a button for an admin to give it back to the Switcher. Without it a
+server where Unlink was pressed before this step would have an input nobody can get back in the
+web UI.
+
+**Tested here.** Relay 3,776 passed, 45 skipped, none failed; typecheck clean; stand-in 53;
+`e2e:max` 33; both browser tests 16. **Not tested by me:** the image builds, the real CTD OBS,
+no-AVX2, the bitrate check, E2E mode 2.
+
+**Screenshots:** `docs/reports/shots/one-app-step-6/` on this branch.
+
+**Next:** step 7, Record on the dashboard (`POST /api/record`), then the walkthrough, then item V.
+
 ## 2026-12-18, 03:46 UTC: one app, build step 5 is up: Settings › Video, and video is always on
 
 **For the Runner, step 5:** Relay-Pro **#28**, head `697f2f8`, stacked on Relay-Pro #27; and
