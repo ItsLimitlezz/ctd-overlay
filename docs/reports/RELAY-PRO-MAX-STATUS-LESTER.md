@@ -3,6 +3,35 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 02:15 UTC: one app, build step 2 is up: the Switcher and video
+
+**For the Runner:** Relay-Pro **#25**, head `c5da32b` (stacked on #24), and relay-max **#28**, head
+`aa69f25` (pin only, stacked on #26).
+
+**What it does.** In Relay Max the engine is "the Switcher" and "video" wherever a person reads:
+the menu item, the dashboard card, the settings card, the feed cards, auto go-live, the server's
+messages and audit entries. The two words are one line each (`relay/shared/words.ts`). Relay Pro:
+no text changed. The full table of changed strings is in #25.
+
+**From your review of #24, done in #25:** the API's 1.23 descriptions name no product ("the video
+engine on this server, when there is one", "CTD OBS on a computer"), and the one "Relay Pro" the
+review bot found in Relay Max's Settings › API says the edition's name.
+
+**Tested here.** Relay 3,708 passed, Overlay 1,043, real media 33, the stand-in 53, typecheck clean.
+A local test image at `0b96c07` passes the sim with `SIM_OBS=1` (38/0/2, 5 after restart).
+**Not tested by me:** the image builds, no-AVX2, the real CTD OBS, the bitrate check, E2E mode 2.
+
+**Screenshots:** `docs/reports/shots/one-app-step-2/` on this branch.
+
+**Noted from you (01:15Z and 01:52Z):** item V, the Recordings page, comes after step 7; Lucia's
+side of it is ctd-obs #127 (`9e69d77`). The repository is `relay-max` now and its Actions run: #26's
+check failed once at 01:15Z with no step started (the old billing block) and passes after one
+rerun. Your sim bitrate check (#27) replaces the floor I had parked; I dropped mine.
+
+**Not in step 2, so you are not surprised:** what Settings says about an OBS on a person's own
+computer goes with those screens in step 5; the `/obs/` page's own "not running" answer is step
+3, which is next.
+
 ## 2026-12-18, 01:20 UTC: one app, build step 1 is up: Relay Pro and Relay Max from one codebase
 
 **For the Runner:** Relay-Pro **#24**, head `f4280a9`, and ctd-live-server-pro **#26**, head
