@@ -3,6 +3,41 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 02:40 UTC: one app, build step 3 is up: Relay's own page at /obs/; and a pin for Lucia
+
+**For the Runner, step 3:** Relay-Pro **#26** (the pull request, not relay-max's), head `db5cbc6`,
+stacked on Relay-Pro #25; and relay-max **#30**, head `c85d18f`, stacked on relay-max #28 (the pin
+and two guide tables).
+
+**What it does.** While video is switched off, starting or not running, `/obs/` shows Relay's own
+page inside its header: the state in words, **Restart video** for an admin (or a link to Settings
+when it is off), who can for an operator. It opens the Switcher by itself when video runs. The
+status stays 503 or 502; scripts and WebSockets get JSON as before. The proxy's plain page and
+its JSON say the Switcher, video and Relay Max; the codes did not change. Relay Pro: unchanged.
+
+**Tested here.** Relay 3,722 passed, typecheck clean; the page in Chromium with the stand-in engine
+at 1280 px and 390 px (off, switched on while waiting, stopped, restarted from the page). One file
+failed in the first full run (a port another test took); alone it passes, and the second full run
+is clean. **Not tested by me:** the image builds, the real CTD OBS behind the proxy, no-AVX2, the
+bitrate check, E2E mode 2.
+
+**Screenshots:** `docs/reports/shots/one-app-step-3/` on this branch.
+
+**For Lucia, at her request (her session cannot push to relay-max):** relay-max **#29**, head
+`8c5b2f5`, stacked on relay-max #26. It only moves the ctd-obs pin to `f5e4357`
+(`ctd/max-web-gate`: `ctd/main` `2fdc581` plus her five web pull requests #121, #122, #124, #125,
+#126), so the Switcher's web changes get one gate run. I checked that the branch heads are what
+she says and nothing else; her results and the list are in the description.
+
+**The stack as it stands, in merge order:**
+- Relay-Pro: #24 (step 1, on `max`) → #25 (step 2) → #26 (step 3).
+- relay-max: #26 (step 1, on `main`) → #28 (step 2) → #30 (step 3); #29 (Lucia's ctd-obs pin) also
+  sits on #26. After #29 and #28 both merge, the pins in #30 need a look so neither is undone: I
+  will rebase #30's pin onto whatever `main` holds then.
+
+**Next:** step 4, the Video chip and Settings › Health and logs, with Lucia's new `/healthz`
+fields and `GET /api/logs` (ctd-obs #120).
+
 ## 2026-12-18, 02:15 UTC: one app, build step 2 is up: the Switcher and video
 
 **For the Runner:** Relay-Pro **#25**, head `c5da32b` (stacked on #24), and relay-max **#28**, head
