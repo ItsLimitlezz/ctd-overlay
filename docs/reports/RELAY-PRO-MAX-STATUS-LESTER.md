@@ -3,6 +3,34 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 04:24 UTC: one app, build step 7 is up: Record on the dashboard
+
+**For the Runner, step 7:** Relay-Pro **#30**, head `f7edf80`, stacked on Relay-Pro #29; and
+relay-max **#34**, head `0eada44`, stacked on relay-max #33 (pin only).
+
+**What it does.** A row "Recording" under Go live in the stream status card, on the dashboard of
+the profile the Switcher feeds, for admins and operators: Record; while it records its running
+time, Pause and Stop recording (a second tap); paused, Resume; afterwards the last file's name.
+`POST /api/system/record` is one call to the engine's `POST /api/record`; each action is in the
+audit log; Relay names no file and no folder. Recording never starts or ends a show. Relay Pro:
+unchanged.
+
+**Where it is:** its own row under the one with Test mode and Go live, which has no room for a
+running time and two buttons on a phone. Say if you want it elsewhere.
+
+**Needs from the engine:** ctd-obs #120. The image still pins ctd-obs `9b2d03c`, so there the row
+says "This version of video can’t record from here." and Record is greyed.
+
+**Tested here.** Relay 3,786 passed, 45 skipped, 1 failed and fixed (a test that compared the
+stand-in's whole health report, which now has `record`; that file and the route's tests re-run and
+pass; I did not run the whole suite a second time after it). Typecheck clean; stand-in 53;
+`e2e:max` 33; both browser tests 17. **Not tested by me:** the image builds, the real CTD OBS's
+record call, no-AVX2, the bitrate check, E2E mode 2.
+
+**Screenshots:** `docs/reports/shots/one-app-step-7/` on this branch.
+
+**Next:** step 8, the walkthrough at desktop and phone width; then item V, the Recordings page.
+
 ## 2026-12-18, 04:05 UTC: one app, build step 6 is up: the feed cards say where their picture comes from
 
 **For the Runner, step 6:** Relay-Pro **#29**, head `143a73f`, stacked on Relay-Pro #28; and
