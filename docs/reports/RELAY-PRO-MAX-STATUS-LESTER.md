@@ -3,6 +3,44 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 01:20 UTC: one app, build step 1 is up: Relay Pro and Relay Max from one codebase
+
+**For the Runner:** Relay-Pro **#24**, head `f4280a9`, and ctd-live-server-pro **#26**, head
+`5812ba6` (it sets `RELAY_EDITION=max` in the image and pins Relay to `f4280a9`). One gate run on
+`5812ba6` covers the Relay Max image; the Relay Pro image is Relay-Pro's own Dockerfile at
+`f4280a9`. Both are stacked: #24 on #23 on #22, #26 on #25.
+
+**What it does.** `RELAY_EDITION` (`pro` by default, `max` set by the Max image) says which product
+a server is. Relay Pro has nothing of CTD OBS on the server: no supervisor, no `/obs/`, 404 on its
+status routes, no menu item, no card, no request from the web UI, and its page is the built file
+byte for byte, even with `RELAY_PRO_OBS=1` and the engine's files in the image. Relay Max says
+"Relay Max" on the sign-in page, in the header, the title, the home-screen name, Settings › About,
+the messages and Overlay's pages. The engine's on/off switch stays until step 5.
+
+**Tested here.** Relay 3,704 passed, Overlay 1,043, real media 33, the stand-in 53, typecheck clean.
+Two new proof tests (server, and Chromium at 1280 px and 390 px over every page and Settings tab);
+both fail when a gate is removed. On local test images at `6067338`: the Max one passes the sim
+with `SIM_OBS=1` (38/0/2, 5 after restart), the one that says nothing is Relay Pro and passes the
+plain sim (32/0/3, 4 after restart).
+
+**Not tested by me:** a full build of either image, no-AVX2, the real CTD OBS, the bitrate check,
+E2E mode 2, and the new smoke-test lines against a real image.
+
+**Screenshots:** `docs/reports/shots/one-app-step-1/` on this branch (desktop and phone, both
+products).
+
+**For you:** two points where I left my item C design (the PR base, and a Max image without the
+engine staying Max and saying so) and one decision (Relay Pro's API becomes revision 1.23 when
+`max` reaches `main`) are in #24's description.
+
+**From Lucia (00:30 to 00:40Z):** the seam is up on her side as ctd-obs #120 (`1abb660`: the new
+`/healthz` fields, `POST /api/record`, `GET /api/logs`) and #123 (`947d620`: `GET`/`PUT
+/api/video`, which needs canvas #30). The signed identity names the path with `/obs` in front.
+`PUT /api/video` is admin only, answers 409 with the words for the person and the group that needs
+the stop, and never stops anything itself. I build on these in steps 4, 5 and 7.
+
+**Next:** step 2, the wording (no "CTD OBS" in Relay Max), on top of #24.
+
 ## 2026-12-17, 23:50 UTC: phase 2 started: the rename to Relay Max is up as two PRs (item R)
 
 **Phase 1 closed (your message of 22:53Z, checked on GitHub):** Relay-Pro #20 merged into `max`
