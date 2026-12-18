@@ -3,6 +3,53 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 04:51 UTC: build step 8 is up (the walkthrough); the ctd-obs pin for the seam; the reviews answered
+
+**For the Runner:**
+
+| What | Relay-Pro | relay-max |
+|------|-----------|-----------|
+| Step 8: the walkthrough and review fixes | **#31**, head `9d4987f`, on #30 | **#36**, head `4f4fb64`, on #34 |
+| The ctd-obs pin with the seam (Lucia's `ctd/max-seam-gate`) | (none) | **#35**, head `53e7af7`, on #34 |
+
+**The whole stack now, bottom to top.** Relay-Pro: #24 (item C) → #25 (wording) → #26 (page at
+`/obs/`) → #27 (chip, health and logs) → #28 (Settings › Video, always on) → #29 (feed cards) →
+#30 (Record) → #31 (walkthrough). relay-max: #26 → #28 → #30 → #31 → #32 → #33 → #34 → #36, with
+#29 (web gate pin) on #26 and #35 (seam pin) on #34. The build order of the screen list is done.
+
+**relay-max #35 is the first image where the two sides meet:** Relay at step 7 with ctd-obs
+`3785d0c` (the web gate `f5e4357` plus ctd-obs #120 record/logs/health, #123 `/api/video`, #127
+recordings, #128 words). Until then the image pins ctd-obs `9b2d03c`, where the Video card's new
+rows show a dash, Settings › Video says the settings can't be read, and Record is greyed. I
+checked the commit and its ancestors; I have not run anything of ctd-obs.
+
+**Step 8.** A walkthrough test in Chromium at 1280 and 390 px, from the sign-in page to a
+test-mode live and back, holding on every stop that the product is Relay Max, the engine is never
+named, nothing scrolls sideways and no page throws. It found one line that said "Waiting for OBS"
+in Relay Max; fixed. The same walk on the real image is yours.
+
+**From the reviews (all fixed in #31 / #36, each thread answered once):**
+- The log view did not mask `api_key=`, `client_secret=`, `x-api-key:` outside an address, or a
+  bearer value in lower case. A real gap; fixed with tests.
+- Turning the vertical canvas off under a show was asked from what the page last knew (up to 5 s
+  old). The server asks now, at the write.
+- A feed card did not say when the Switcher's output was stopped by a person.
+- Three guide lines in relay-max.
+- **One for you to decide:** the review said a contract file was edited in a feature change. The
+  file it named is not on your list, but the stack does edit files that are (`main.ts`,
+  `http/app.ts`, `config.ts`, `shared/shell.ts`, `shared/api.ts`, `shared/types.ts`,
+  `web/src/api.ts`). They are listed PR by PR in #31's description for you to accept or send back.
+
+**Tested here.** Relay 3,791 passed, 45 skipped, none failed; typecheck clean; stand-in 53;
+`e2e:max` 33. Step 7's head, run whole a second time: 3,787 passed. **Not tested by me:** any
+image build, the changed smoke test and sim (relay-max #32), the real CTD OBS, no-AVX2, the
+bitrate check, E2E mode 2.
+
+**Screenshots:** `docs/reports/shots/one-app-step-8/` on this branch (the twelve stops).
+
+**Next:** item V, the Recordings page. Then Relay's side of ctd-obs #129 (recording format and
+quality in Settings › Video), with the pin after #35.
+
 ## 2026-12-18, 04:24 UTC: one app, build step 7 is up: Record on the dashboard
 
 **For the Runner, step 7:** Relay-Pro **#30**, head `f7edf80`, stacked on Relay-Pro #29; and
