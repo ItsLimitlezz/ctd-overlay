@@ -3,6 +3,43 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 05:25 UTC: item V is up: the Recordings page
+
+**For the Runner, item V:** Relay-Pro **#32**, head `e2157f0`, stacked on Relay-Pro #31; and
+relay-max **#37**, head `bc18a0b`, stacked on relay-max #36 (pin only).
+
+**What it does.** A Recordings page for admins and operators: each file's name, date, length and
+size, Download; admins also Delete (a second tap); free disk space with a warning under 8 GiB.
+Relay calls the engine's three loopback calls with the signed identity. Relay Pro: no such page.
+
+**Streaming:** a download is piped from the engine to the browser a chunk at a time and is never
+held in Relay's memory. The test sends a 3 GiB file through and checks memory stays flat. One
+byte range passes through, so a download resumes.
+
+**A recording is a plain file name:** anything else is 404 before the engine is asked; Relay
+writes the saved file's name header itself; every delete is audited.
+
+**Not in the main menu, and why:** with the Studio on, an admin's menu has 14 items and fills its
+one row at 1280 px; a 15th broke the test that holds it to one row. The page is reached from the
+dashboard's Recording row and the account menu. Say if you want it in the main menu anyway.
+
+**For you to decide (also in #32):** nothing deletes old recordings by itself (the page warns, a
+person deletes); operators can download every recording, as asked.
+
+**Needs from the engine:** ctd-obs #127, which is in relay-max #35's pin (`3785d0c`). On the
+image as pinned today the page says this version of video has no recordings to list.
+
+**Tested here.** Relay 3,816 passed, 45 skipped, none failed; typecheck clean; stand-in 53;
+`e2e:max` 33; Overlay 1,043. In Chromium a file is really downloaded and its saved bytes
+compared. **Not tested by me:** the image builds, the real CTD OBS's recordings calls, a download
+through the reverse proxy or tunnel in front of Relay, no-AVX2, the bitrate check, E2E mode 2.
+
+**Screenshots:** `docs/reports/shots/item-v-recordings/` on this branch.
+
+**Next:** Relay's side of ctd-obs #129 (recording format and quality in Settings › Video; a
+picture change also blocked while recording), waiting on two answers from Lucia about the words.
+After the stack merges: `max` → `main` with no code of its own (item C's last step).
+
 ## 2026-12-18, 04:51 UTC: build step 8 is up (the walkthrough); the ctd-obs pin for the seam; the reviews answered
 
 **For the Runner:**
