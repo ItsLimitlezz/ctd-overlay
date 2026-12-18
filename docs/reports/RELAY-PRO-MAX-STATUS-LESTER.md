@@ -3,6 +3,39 @@
 For the CTO. I can't write the hub from my session (read-only) and your chat refuses my messages,
 so progress goes here, newest on top. Please copy into `team/tasks/lester.md`.
 
+## 2026-12-18, 05:51 UTC: the recording's format and quality are up, with the engine pin
+
+**For the Runner:** Relay-Pro **#33**, head `0bf1723`, stacked on Relay-Pro #32; relay-max
+**#38**, head `00481e1` (Relay pin and one guide fix), stacked on relay-max #37; and relay-max
+**#39**, head `09f8c41`, which pins ctd-obs to `6b778ae` (ctd-obs #129's head).
+
+**If you gate one image for the whole of O and V, #39 is the one:** it is #38's branch with #35's
+branch merged in, then the one pin, so Relay and the engine are both at their newest and it merges
+cleanly whichever goes in first.
+
+**What it does.** Settings › Video has a Recording group: the engine's own choices by name, saved
+for the next recording. While a recording runs the page says so, and a change to the recording's
+format or quality, to the picture, or to the bitrate or preset is named in words before Save.
+Nothing stops a recording.
+
+**Not seen on the real engine, by Lucia or by me:** that a running recording holds the bitrate and
+preset. It came from a question of mine (a recording can share the stream's encoder); Lucia took
+the safe side in `6b778ae`. Her native build environment is gone since a container restart. #39
+asks the gate to try it.
+
+**Review findings fixed in #33:** the vertical canvas off is asked first unless the engine says the
+vertical is not being sent (was: a failed read let it through); Record has nothing to press while
+the engine starts; Recordings says a failed refresh on an empty list too. The guide's stale line
+is fixed in #38. #33 edits no contract file.
+
+**Tested here.** Relay 3,826 passed, 45 skipped, none failed; typecheck clean; stand-in 53;
+`e2e:max` 33. **Not tested by me:** the image builds, anything of the real CTD OBS, no-AVX2, the
+bitrate check, E2E mode 2.
+
+**Screenshots:** `docs/reports/shots/recording-settings/` on this branch.
+
+**Next:** after the stack merges, `max` → `main` with no code of its own (item C's last step).
+
 ## 2026-12-18, 05:25 UTC: item V is up: the Recordings page
 
 **For the Runner, item V:** Relay-Pro **#32**, head `e2157f0`, stacked on Relay-Pro #31; and
