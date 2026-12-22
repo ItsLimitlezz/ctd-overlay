@@ -101,7 +101,7 @@ night. The full set-up walkthrough is in [docs/RUNNING.md](docs/RUNNING.md).
 |---|---|
 | **[CTD Relay](https://github.com/ItsLimitlezz/ctd-relay)** | Streams to every platform at once, merges their chat, and is the hub the other apps talk through. |
 | **CTD Overlay** (this repo) | Overlays, chat, alerts and shows for OBS, fed by Relay. |
-| **[CTD OBS plugin](https://github.com/ItsLimitlezz/ctd-obs-plugin)** | Puts each profile's overlays into OBS and tells Relay which scene is on air. |
+| **[CTD OBS plugin](https://github.com/ItsLimitlezz/ctd-obs/tree/ctd/main/plugins/ctd-live-source)** | Puts each profile's overlays into OBS and tells Relay which scene is on air. |
 
 ## Under the hood
 
